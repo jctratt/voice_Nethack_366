@@ -1536,6 +1536,11 @@ const char *name;
     else
         sfrestinfo.sfi1 &= ~SFI1_NOTES;
 
+    if ((sfi.sfi1 & SFI1_INTRINSICS_ENLIGHTENED) == SFI1_INTRINSICS_ENLIGHTENED)
+        sfrestinfo.sfi1 |= SFI1_INTRINSICS_ENLIGHTENED;
+    else
+        sfrestinfo.sfi1 &= ~SFI1_INTRINSICS_ENLIGHTENED;
+
     if ((sfi.sfi1 & SFI1_ZEROCOMP) == SFI1_ZEROCOMP) {
         if ((compatible & SFI1_ZEROCOMP) != SFI1_ZEROCOMP) {
             if (verbose) {

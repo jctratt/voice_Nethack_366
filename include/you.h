@@ -302,6 +302,10 @@ struct you {
 
     /* Per-player tracking flags for intrinsics menu (0/1 for each prop) */
     unsigned char *intrinsics_tracked;
+    /* Per-player permanent knowledge of which intrinsics have been
+       revealed by magic enlightenment (0/1 for each prop). May be NULL
+       if this build or savefile doesn't support persistence for it. */
+    unsigned char *intrinsics_enlightened;
 
     /* (removed) show_intrinsic_sources is deprecated; use iflags.intrinsic_sources */
 

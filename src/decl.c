@@ -319,6 +319,7 @@ NEARDATA struct savefile_info sfcap = {
         | SFI1_INTRINSICS_TRACKED
         | SFI1_NOTES
         | SFI1_INTRINSIC_SOURCES
+        | SFI1_INTRINSICS_ENLIGHTENED
     ,
 #ifdef NHSTDC
     0x00000000UL, 0x00000000UL
@@ -345,6 +346,7 @@ NEARDATA struct savefile_info sfrestinfo, sfsaveinfo = {
         | SFI1_INTRINSICS_TRACKED
         | SFI1_NOTES
         | SFI1_INTRINSIC_SOURCES
+        | SFI1_INTRINSICS_ENLIGHTENED
     ,
 #ifdef NHSTDC
     0x00000000UL, 0x00000000UL

@@ -324,6 +324,10 @@ struct savefile_info {
 /* Savefile feature: this binary writes the persistent 'intrinsic_sources' option */
 #define SFI1_INTRINSIC_SOURCES (1UL << 5)
 
+/* Savefile feature: this binary writes per-player intrinsics enlightenment
+   data (which intrinsics have been revealed by magic enlightenment) */
+#define SFI1_INTRINSICS_ENLIGHTENED (1UL << 6)
+
 /*
  * Configurable internal parameters.
  *

@@ -869,6 +869,31 @@ boolean on;
     show_intrinsic_sources_flag = on;
 }
 
+/* Mark currently active intrinsics as permanently revealed to the player.
+ * This records which properties the player has at the time of magic
+ * enlightenment so future displays can indicate that the property was
+ * previously revealed (without revealing item sources). */
+void
+mark_current_intrinsics_enlightened()
+{
+    int i;
+    int len = LAST_PROP + 1;
+
+    if (!u.intrinsics_enlightened) {
+        u.intrinsics_enlightened = (unsigned char *) alloc((unsigned) len);
+        (void) memset((genericptr_t) u.intrinsics_enlightened, 0, len);
+    }
+
+    for (i = 0; i < len; ++i) {
+        long to = u.uprops[i].intrinsic & TIMEOUT;
+        boolean is_intrinsic = (u.uprops[i].intrinsic & INTRINSIC) != 0;
+        boolean is_extrinsic = u.uprops[i].extrinsic != 0;
+
+        if (is_intrinsic || is_extrinsic || to)
+            u.intrinsics_enlightened[i] = 1;
+    }
+}
+
 char *
 from_what(propidx)
 int propidx; /* special cases can have negative values */

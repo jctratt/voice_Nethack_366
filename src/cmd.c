@@ -2658,8 +2658,16 @@ attributes_enlightenment(mode, final)
 int mode;
 int final;
 {
-    /* allow showing of intrinsic sources when magic enlightenment is requested */
-    set_intrinsic_sources_allowed((mode & MAGICENLIGHTENMENT) ? TRUE : FALSE);
+    /* allow showing of intrinsic sources only for wizard or OPTIONS=intrin
+sic_sources; do NOT auto-enable showing item sources for magic enlightenment
+   (that would leak item-source information to the player) */
+    set_intrinsic_sources_allowed((wizard || iflags.intrinsic_sources) ? TRUE : FALSE);
+
+    /* If this is a magic enlightenment event, remember which intrinsics are
+       currently active for this player (permanently revealed by enlightenment
+       across the session and saved/restored when supported). */
+    if (mode & MAGICENLIGHTENMENT)
+        mark_current_intrinsics_enlightened();
 
     static NEARDATA const char if_surroundings_permitted[] =
         " if surroundings permitted";

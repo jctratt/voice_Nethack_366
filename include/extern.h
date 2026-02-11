@@ -123,6 +123,9 @@ E void FDECL(adjalign, (int));
 E int FDECL(is_innate, (int));
 E char *FDECL(from_what, (int));
 E void FDECL(set_intrinsic_sources_allowed, (BOOLEAN_P));
+/* Mark current active intrinsics as permanently 'revealed' by magic enlight
+   enment; allocates and persists per-character data when available. */
+E void NDECL(mark_current_intrinsics_enlightened);
 E void FDECL(uchangealign, (int, int));
 
 /* ### ball.c ### */

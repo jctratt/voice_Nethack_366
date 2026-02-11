@@ -1374,6 +1374,11 @@ freedynamicdata()
         free((genericptr_t) u.intrinsics_tracked);
         u.intrinsics_tracked = (unsigned char *) 0;
     }
+    /* free enlightened intrinsics if present */
+    if (u.intrinsics_enlightened) {
+        free((genericptr_t) u.intrinsics_enlightened);
+        u.intrinsics_enlightened = (unsigned char *) 0;
+    }
     msgtype_free();
     tmp_at(DISP_FREEMEM, 0); /* temporary display effects */
 #ifdef FREE_ALL_MEMORY
