@@ -149,6 +149,13 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
     char *tmpstr;
     int prompt_width, prompt_height = 1, height = prompt_height;
     char input[BUFSZ];
+#ifdef EDIT_GETLIN
+    static const char editkeys_hint[] =
+        "Ctrl+U=clear  Ctrl+W=del word  Ctrl+A/E=start/end  Ctrl+?=more";
+    int hint_row = 1;
+#else
+    int hint_row = 0;
+#endif
 
     /* if messages were being suppressed for the remainder of the turn,
        re-activate them now that input is being requested */
@@ -188,6 +195,7 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
         }
         free(tmpstr);
     }
+    height += hint_row;
 
     bwin = curses_create_window(prompt_width, height,
                                 iflags.window_inited ? UP : CENTER);
@@ -210,9 +218,15 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
         }
         free(tmpstr);
     }
+#ifdef EDIT_GETLIN
+    /* editing-key reminder -- shown in the dialog itself (not just via
+       pline(), which gets obscured once this popup takes over the
+       screen) so it's actually visible while typing */
+    mvwaddstr(askwin, prompt_height, 0, editkeys_hint);
+#endif
 
-    /* Move to the next line for input (after the prompt) */
-    wmove(askwin, prompt_height, 0);
+    /* Move to the next line for input (after the prompt + hint) */
+    wmove(askwin, prompt_height + hint_row, 0);
 
     /* Initialize input buffer with existing content if EDIT_GETLIN is enabled */
 #ifdef EDIT_GETLIN
@@ -226,7 +240,7 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
 #endif
 
     /* Use enhanced input with cursor navigation */
-    curses_enhanced_getline(askwin, input, buffer, prompt_height);
+    curses_enhanced_getline(askwin, input, buffer, prompt_height + hint_row);
 
     Strcpy(answer, input);
     {
@@ -1226,6 +1240,13 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
     char *tmpstr;
     int prompt_width, prompt_height = 1, height = prompt_height;
     char input[BUFSZ];
+#ifdef EDIT_GETLIN
+    static const char editkeys_hint[] =
+        "Ctrl+U=clear  Ctrl+W=del word  Ctrl+A/E=start/end  Ctrl+?=more";
+    int hint_row = 1;
+#else
+    int hint_row = 0;
+#endif
 
     /* if messages were being suppressed for the remainder of the turn,
        re-activate them now that input is being requested */
@@ -1261,6 +1282,7 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
         }
         free(tmpstr);
     }
+    height += hint_row;
 
     bwin = curses_create_window(prompt_width, height,
                                 iflags.window_inited ? UP : CENTER);
@@ -1282,6 +1304,11 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
         }
         free(tmpstr);
     }
+#ifdef EDIT_GETLIN
+    /* editing-key reminder -- shown in the dialog itself so it's actually
+       visible while typing, instead of a pline() the popup obscures */
+    mvwaddstr(askwin, prompt_height, 0, editkeys_hint);
+#endif
 
     /* Initialize input buffer with existing content if EDIT_GETLIN is enabled */
 #ifdef EDIT_GETLIN
@@ -1295,7 +1322,7 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
 #endif
 
     /* Use enhanced input with cursor navigation */
-    curses_enhanced_getline(askwin, input, buffer, prompt_height);
+    curses_enhanced_getline(askwin, input, buffer, prompt_height + hint_row);
 
     Strcpy(answer, input);
     {
