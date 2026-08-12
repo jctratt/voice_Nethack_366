@@ -22,6 +22,7 @@
 #include "monsym.h"
 #include "pm.h"
 #include "mondata.h"
+#include "prop.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -31,6 +32,95 @@
 #define flesh_petrifies(pm) (touch_petrifies(pm) || (pm) == &mons[PM_MEDUSA])
 #define nonrotting_corpse(mnum) \
     ((mnum) == PM_LIZARD || (mnum) == PM_LICHEN || is_rider(&mons[mnum]))
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+
+/* Read-only re-derivation of the odds that eating ptr's corpse actually
+ * grants a given intrinsic -- NOT a copy of any stored data, but the same
+ * arithmetic eat.c performs with real dice. Two things determine it:
+ *
+ *   1. eatcorpse() (src/eat.c, "possibly convey an intrinsic") picks ONE
+ *      candidate uniformly at random from every intrinsic (including giant
+ *      Strength) that corpse could possibly give -- a 1/N chance, where N
+ *      is the count of eligible candidates. That count is reconstructed
+ *      here from ptr->mconveys bits plus can_teleport()/control_teleport()/
+ *      telepathic()/is_giant(), the same predicates intrinsic_possible()
+ *      (STATIC_OVL in eat.c, not exported) switches on.
+ *   2. givit() (src/eat.c) then fails unless ptr->mlevel > rn2(chance), i.e.
+ *      succeeds with probability min(mlevel, chance) / chance. chance is 15
+ *      for resistances and any unlisted type, 10 for TELEPORT, 12 for
+ *      TELEPORT_CONTROL, 1 for TELEPAT -- except POISON_RES on killer bee
+ *      or scorpion, which has its own 1-in-4 sub-roll to an easier chance
+ *      of 1 (else the normal 15).
+ *
+ * This duplicates that chance table and the bee/scorpion special case by
+ * hand (same tradeoff as the two macros above -- eat.c's versions perform
+ * real rolls/side effects and can't be reused for a dry-run computation).
+ * If it ever drifts from eat.c, this is the function to fix.
+ */
+static int
+candidate_count(const struct permonst *ptr)
+{
+    int n = 0;
+
+    if (ptr->mconveys & MR_FIRE)
+        n++;
+    if (ptr->mconveys & MR_COLD)
+        n++;
+    if (ptr->mconveys & MR_SLEEP)
+        n++;
+    if (ptr->mconveys & MR_DISINT)
+        n++;
+    if (ptr->mconveys & MR_ELEC)
+        n++;
+    if (ptr->mconveys & MR_POISON)
+        n++;
+    if (can_teleport(ptr))
+        n++;
+    if (control_teleport(ptr))
+        n++;
+    if (telepathic(ptr))
+        n++;
+    if (is_giant(ptr))
+        n++;
+    return n;
+}
+
+static int
+intrinsic_pct(int type, const struct permonst *ptr, int n)
+{
+    double p_level, pct;
+    int chance;
+
+    if (n <= 0)
+        return 0;
+
+    if (type == POISON_RES
+        && (ptr == &mons[PM_KILLER_BEE] || ptr == &mons[PM_SCORPION])) {
+        p_level = 0.25 * ((double) MIN((int) ptr->mlevel, 1) / 1.0)
+                  + 0.75 * ((double) MIN((int) ptr->mlevel, 15) / 15.0);
+    } else {
+        chance = (type == TELEPORT) ? 10
+                 : (type == TELEPORT_CONTROL) ? 12
+                   : (type == TELEPAT) ? 1
+                     : 15; /* resistances, POISON_RES default */
+        p_level = (double) MIN((int) ptr->mlevel, chance) / (double) chance;
+    }
+    pct = (100.0 / (double) n) * p_level;
+    return (int) (pct + 0.5);
+}
+
+/* giant Strength has no die roll of its own: once picked as the corpse's
+ * sole candidate it still needs a coinflip (eatcorpse()'s
+ * "if (conveys_STR && count == 1 && !rn2(2))" cancels the pick); as one
+ * candidate among several it always succeeds once picked */
+static int
+strength_pct(int n)
+{
+    if (n <= 0)
+        return 0;
+    return (int) ((100.0 / (double) n) * (n == 1 ? 0.5 : 1.0) + 0.5);
+}
 
 static char buf[4096];
 
@@ -75,6 +165,14 @@ main()
 
         buf[0] = '\0';
 
+        /* G_NOCORPSE monsters (elemental spheres, most zombies/puddings,
+           &c.) never leave a corpse at all, so nothing below applies --
+           there's nothing to eat in the first place */
+        if (ptr->geno & G_NOCORPSE) {
+            strcpy(buf, "leaves no corpse (nothing to eat)");
+            goto have_text;
+        }
+
         /* --- severe / instant hazards first --- */
         if (i == PM_DEATH || i == PM_FAMINE || i == PM_PESTILENCE)
             add("instant death (do not eat)");
@@ -85,35 +183,80 @@ main()
 
         /* --- resistance conferred --- */
         {
-            char rbuf[256];
+            char rbuf[400];
+            char frag[64];
+            int n = candidate_count(ptr);
+
             rbuf[0] = '\0';
-            if (ptr->mconveys & MR_FIRE)
-                strcat(rbuf, rbuf[0] ? ", fire resistance" : "fire resistance");
-            if (ptr->mconveys & MR_COLD)
-                strcat(rbuf, rbuf[0] ? ", cold resistance" : "cold resistance");
-            if (ptr->mconveys & MR_SLEEP)
-                strcat(rbuf, rbuf[0] ? ", sleep resistance" : "sleep resistance");
-            if (ptr->mconveys & MR_DISINT)
-                strcat(rbuf, rbuf[0] ? ", disintegration resistance"
-                                      : "disintegration resistance");
-            if (ptr->mconveys & MR_ELEC)
-                strcat(rbuf, rbuf[0] ? ", shock resistance" : "shock resistance");
-            if (ptr->mconveys & MR_POISON)
-                strcat(rbuf, rbuf[0] ? ", poison resistance" : "poison resistance");
+            if (ptr->mconveys & MR_FIRE) {
+                sprintf(frag, "fire resistance (%d%%)",
+                        intrinsic_pct(FIRE_RES, ptr, n));
+                strcat(rbuf, rbuf[0] ? ", " : "");
+                strcat(rbuf, frag);
+            }
+            if (ptr->mconveys & MR_COLD) {
+                sprintf(frag, "cold resistance (%d%%)",
+                        intrinsic_pct(COLD_RES, ptr, n));
+                strcat(rbuf, rbuf[0] ? ", " : "");
+                strcat(rbuf, frag);
+            }
+            if (ptr->mconveys & MR_SLEEP) {
+                sprintf(frag, "sleep resistance (%d%%)",
+                        intrinsic_pct(SLEEP_RES, ptr, n));
+                strcat(rbuf, rbuf[0] ? ", " : "");
+                strcat(rbuf, frag);
+            }
+            if (ptr->mconveys & MR_DISINT) {
+                sprintf(frag, "disintegration resistance (%d%%)",
+                        intrinsic_pct(DISINT_RES, ptr, n));
+                strcat(rbuf, rbuf[0] ? ", " : "");
+                strcat(rbuf, frag);
+            }
+            if (ptr->mconveys & MR_ELEC) {
+                sprintf(frag, "shock resistance (%d%%)",
+                        intrinsic_pct(SHOCK_RES, ptr, n));
+                strcat(rbuf, rbuf[0] ? ", " : "");
+                strcat(rbuf, frag);
+            }
+            if (ptr->mconveys & MR_POISON) {
+                sprintf(frag, "poison resistance (%d%%)",
+                        intrinsic_pct(POISON_RES, ptr, n));
+                strcat(rbuf, rbuf[0] ? ", " : "");
+                strcat(rbuf, frag);
+            }
             if (rbuf[0]) {
-                char withpfx[300];
+                char withpfx[500];
                 sprintf(withpfx, "may confer %s", rbuf);
                 add(withpfx);
             }
+            if (telepathic(ptr)) {
+                int tpct = intrinsic_pct(TELEPAT, ptr, n);
+
+                /* mind flayers roll a separate 50% Int-gain check first
+                   (src/eat.c PM_MIND_FLAYER case) and only reach the
+                   telepathy roll -- at its normal 100% (N=1, chance=1) --
+                   on the other half of the time, so halve it here */
+                if (i == PM_MIND_FLAYER || i == PM_MASTER_MIND_FLAYER)
+                    tpct = (tpct + 1) / 2;
+                sprintf(frag, "may confer telepathy (%d%%)", tpct);
+                add(frag);
+            }
+            if (can_teleport(ptr)) {
+                sprintf(frag, "may confer teleportitis (%d%%)",
+                        intrinsic_pct(TELEPORT, ptr, n));
+                add(frag);
+            }
+            if (control_teleport(ptr)) {
+                sprintf(frag, "may confer teleport control (%d%%)",
+                        intrinsic_pct(TELEPORT_CONTROL, ptr, n));
+                add(frag);
+            }
+            if (is_giant(ptr)) {
+                sprintf(frag, "may confer strength gain (%d%%)",
+                        strength_pct(n));
+                add(frag);
+            }
         }
-        if (telepathic(ptr))
-            add("may confer telepathy");
-        if (can_teleport(ptr))
-            add("may confer teleportitis");
-        if (control_teleport(ptr))
-            add("may confer teleport control");
-        if (is_giant(ptr))
-            add("may confer strength gain");
 
         /* --- unique per-monster special cases --- */
         if (i == PM_NURSE)
@@ -132,7 +275,7 @@ main()
         if (i == PM_DISENCHANTER)
             add("risk of an attribute curse");
         if (i == PM_MIND_FLAYER || i == PM_MASTER_MIND_FLAYER)
-            add("may raise Intelligence (otherwise as telepathy)");
+            add("may raise Intelligence (50%, otherwise as telepathy)");
         if (i == PM_HUMAN_WERERAT || i == PM_HUMAN_WEREJACKAL
             || i == PM_HUMAN_WEREWOLF)
             add("risk of lycanthropy");
@@ -177,6 +320,8 @@ main()
 
         if (!buf[0])
             strcpy(buf, "none");
+
+    have_text:
 
         /* lowercase, trimmed name -- matches mons[].mname format already
            (all-lowercase in this fork's monst.c) */

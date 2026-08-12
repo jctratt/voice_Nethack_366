@@ -166,6 +166,7 @@ int NDECL(dointrinsicsmenu); /* public so other files (do_name.c) can call it */
 STATIC_PTR int NDECL(wiz_map);
 STATIC_PTR int NDECL(wiz_makemap);
 STATIC_PTR int NDECL(wiz_genesis);
+STATIC_PTR int NDECL(wiz_genocide);
 STATIC_PTR int NDECL(wiz_where);
 STATIC_PTR int NDECL(wiz_detect);
 STATIC_PTR int NDECL(wiz_panic);
@@ -945,6 +946,58 @@ wiz_genesis(VOID_ARGS)
         (void) create_particular();
     else
         pline(unavailcmd, visctrl((int) cmd_from_func(wiz_genesis)));
+    return 0;
+}
+
+/* #wizgenocide - genocide as if from a scroll of genocide of the chosen
+   BUC status, without needing to wish for and read an actual scroll */
+STATIC_PTR int
+wiz_genocide(VOID_ARGS)
+{
+    menu_item *pick_list = (menu_item *) 0;
+    winid win;
+    anything any;
+    int i = '\0';
+
+    if (!wizard) {
+        pline(unavailcmd, visctrl((int) cmd_from_func(wiz_genocide)));
+        return 0;
+    }
+
+    any = zeroany;
+    win = create_nhwindow(NHW_MENU);
+    start_menu(win);
+    any.a_char = 'b';
+    add_menu(win, NO_GLYPH, &any, flags.lootabc ? 0 : any.a_char, 0,
+             ATR_NONE, "blessed (genocide an entire class)",
+             MENU_UNSELECTED);
+    any.a_char = 'u';
+    add_menu(win, NO_GLYPH, &any, flags.lootabc ? 0 : any.a_char, 0,
+             ATR_NONE, "uncursed (genocide one species)", MENU_UNSELECTED);
+    any.a_char = 'c';
+    add_menu(win, NO_GLYPH, &any, flags.lootabc ? 0 : any.a_char, 0,
+             ATR_NONE, "cursed (backfires: creates monsters instead)",
+             MENU_UNSELECTED);
+    end_menu(win, "Genocide as if from a scroll of which BUC status:");
+    if (select_menu(win, PICK_ONE, &pick_list) > 0) {
+        i = pick_list->item.a_char;
+        free((genericptr_t) pick_list);
+    }
+    destroy_nhwindow(win);
+
+    switch (i) {
+    case 'b':
+        do_class_genocide();
+        break;
+    case 'u':
+        do_genocide(1); /* REALLY, see do_genocide() in read.c */
+        break;
+    case 'c':
+        do_genocide(0); /* !REALLY, see do_genocide() in read.c */
+        break;
+    default:
+        break;
+    }
     return 0;
 }
 
@@ -3776,6 +3829,8 @@ struct ext_func_tab extcmdlist[] = {
             wiz_detect, IFBURIED | AUTOCOMPLETE | WIZMODECMD },
     { C('g'), "wizgenesis", "create a monster",
             wiz_genesis, IFBURIED | AUTOCOMPLETE | WIZMODECMD },
+    { '\0', "wizgenocide", "genocide as if from a scroll of genocide",
+            wiz_genocide, IFBURIED | AUTOCOMPLETE | WIZMODECMD },
     { C('i'), "wizidentify", "identify all items in inventory",
             wiz_identify, IFBURIED | AUTOCOMPLETE | WIZMODECMD },
     { '\0', "wizintrinsic", "set an intrinsic",

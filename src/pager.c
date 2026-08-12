@@ -1181,10 +1181,10 @@ coord *click_cc;
             add_menu(win, NO_GLYPH, &any,
                      flags.lootabc ? 0 : any.a_char, 'n', ATR_NONE,
                      "something else (by symbol or name)", MENU_UNSELECTED);
-            any.a_char = 'h';
+            any.a_char = '.';
             add_menu(win, NO_GLYPH, &any,
                      flags.lootabc ? 0 : any.a_char, 0, ATR_NONE,
-                     "what a corpse could give you if eaten",
+                     "full monster stats (and what eating the corpse does)",
                      MENU_UNSELECTED);
             if (!u.uswallow && !Hallucination) {
                 any = zeroany;
@@ -1277,7 +1277,7 @@ coord *click_cc;
         case 'O':
             look_all(FALSE, FALSE); /* list all objects */
             return 0;
-        case 'h':
+        case '.':
             dowhatis_hasintrinsics();
             return 0;
         }
@@ -1413,10 +1413,11 @@ struct obj *ofirst;
     return otmp;
 }
 
-/* the 'h' entry of do_look()'s menu: "what a corpse could give you if
-   eaten" -- lets the player check a monster's eaten-corpse intrinsic(s)
-   via the map, inventory, a typed name, or the square they're standing
-   on, without needing to actually eat anything first */
+/* the '.' entry of do_look()'s menu: full monster stats (difficulty, HP,
+   XP, AC/MR, alignment, resistances, attacks, and what eating the corpse
+   does) -- lets the player check a monster via the map, inventory, a
+   typed name, or the square they're standing on, without needing to
+   actually eat anything or fight it first */
 STATIC_OVL void
 dowhatis_hasintrinsics()
 {
@@ -1443,7 +1444,7 @@ dowhatis_hasintrinsics()
     any.a_char = ':';
     add_menu(win, NO_GLYPH, &any, any.a_char, 0, ATR_NONE,
              "the corpse on your own square", MENU_UNSELECTED);
-    end_menu(win, "Check intrinsics from eating what:");
+    end_menu(win, "Check monster info for:");
     if (select_menu(win, PICK_ONE, &pick_list) > 0) {
         i = pick_list->item.a_char;
         free((genericptr_t) pick_list);
@@ -1522,8 +1523,18 @@ dowhatis_hasintrinsics()
         pline("That corpse has no discernible monster type.");
         return;
     }
-    pline("Eating a %s corpse: %s", mons[mndx].mname,
-          mon_eaten_intrinsics(mndx));
+    {
+        char statlines[MSTAT_MAXLINES][BUFSZ];
+        int nlines = mon_stat_lines(mndx, statlines);
+        int k;
+        winid statwin;
+
+        statwin = create_nhwindow(NHW_TEXT);
+        for (k = 0; k < nlines; k++)
+            putstr(statwin, 0, statlines[k]);
+        display_nhwindow(statwin, TRUE);
+        destroy_nhwindow(statwin);
+    }
 }
 
 STATIC_OVL void

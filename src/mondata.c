@@ -1046,6 +1046,49 @@ int montype;
     return montype;
 }
 
+/* how much of an obstacle is a tame monster this size when the hero tries
+   to swap places with it?  A cat or small dog is no trouble at all; a
+   giant or something bigger is a real squeeze.  Returns 0 (never blocks
+   the swap) or a 1-in-N chance of failing to swap this turn. */
+int
+pet_swap_failchance(ptr)
+struct permonst *ptr;
+{
+    switch (ptr->msize) {
+    case MZ_TINY:
+    case MZ_SMALL:
+    case MZ_MEDIUM:
+        return 0;
+    case MZ_LARGE:
+        return 20; /* 1 in 20 */
+    case MZ_HUGE:
+        return 6; /* 1 in 6 */
+    default: /* MZ_GIGANTIC and anything bigger */
+        return 2; /* 1 in 2 */
+    }
+}
+
+/* flavor text (a full pline() format string with one %s for the pet's
+   name) for a successful swap, keyed off the same size tiers as
+   pet_swap_failchance() */
+const char *
+pet_swap_verb(ptr)
+struct permonst *ptr;
+{
+    switch (ptr->msize) {
+    case MZ_TINY:
+    case MZ_SMALL:
+    case MZ_MEDIUM:
+        return "You easily swap places with %s.";
+    case MZ_LARGE:
+        return "You barely swap places with %s.";
+    case MZ_HUGE:
+        return "It's hard to swap places with %s.";
+    default: /* MZ_GIGANTIC and anything bigger */
+        return "It's almost impossible to swap places with %s.";
+    }
+}
+
 /* determine whether two permonst indices are part of the same progression;
    existence of progressions with more than one step makes it a bit tricky */
 boolean
@@ -1212,6 +1255,323 @@ int mndx;
     if (mndx < LOW_PM || mndx >= NUMMONS)
         return "unknown";
     return mconveys_table[mndx - LOW_PM].text;
+}
+
+static const char *const mstat_sizenames[] = {
+    "tiny", "small", "medium", "large", "huge", "?", "?", "gigantic"
+};
+
+/* label column width and overall line-width cap for mon_stat_lines()'s
+   display -- 40 is this windowport's own "reasonable default" menu width
+   (see menu_win_size()'s comment in win/curses/cursdial.c), so a field
+   here never renders wider than an ordinary curses menu (inventory
+   included) would */
+#define MSTAT_LABELW 16
+#define MSTAT_WRAPCOLS 40
+
+/* append "label" + word-wrapped "value" to lines[], starting at *n;
+   continuation lines are indented under the label column (blank label)
+   instead of repeating it. Silently stops once MSTAT_MAXLINES is hit. */
+static void
+mstat_addfield(lines, n, label, value)
+char lines[MSTAT_MAXLINES][BUFSZ];
+int *n;
+const char *label;
+const char *value;
+{
+    char work[BUFSZ], linebuf[BUFSZ];
+    char *word;
+    int limit = MSTAT_WRAPCOLS - MSTAT_LABELW;
+    boolean first = TRUE;
+
+    if (limit < 10)
+        limit = 10; /* sanity floor */
+
+    Strcpy(work, value);
+    linebuf[0] = '\0';
+    word = strtok(work, " ");
+    while (word) {
+        int wlen = (int) strlen(word);
+        int curlen = (int) strlen(linebuf);
+
+        if (linebuf[0] && curlen + 1 + wlen > limit) {
+            if (*n >= MSTAT_MAXLINES)
+                return;
+            Sprintf(lines[(*n)++], "%-*s%s", MSTAT_LABELW,
+                    first ? label : "", linebuf);
+            first = FALSE;
+            linebuf[0] = '\0';
+            curlen = 0;
+        }
+        if (linebuf[0])
+            Strcat(linebuf, " ");
+        if (wlen > limit) /* one word too long to fit at all: truncate it */
+            (void) strncat(linebuf, word, limit - (int) strlen(linebuf));
+        else
+            Strcat(linebuf, word);
+        word = strtok((char *) 0, " ");
+    }
+    if (linebuf[0] || first) {
+        if (*n >= MSTAT_MAXLINES)
+            return;
+        Sprintf(lines[(*n)++], "%-*s%s", MSTAT_LABELW, first ? label : "",
+                linebuf);
+    }
+}
+
+/* baseline (unadjusted-level) hit point range for mndx -- mirrors the
+   branching in newmonhp() (makemon.c), evaluated on the permonst alone
+   since there's no live monster to roll for; always uses the non-endgame
+   adult dragon formula since this is a context-free reference value */
+static void
+mstat_hprange(mndx, ptr, lo, hi, how)
+int mndx;
+struct permonst *ptr;
+int *lo, *hi;
+const char **how;
+{
+    int lev = (int) ptr->mlevel;
+
+    if (is_golem(ptr)) {
+        *lo = *hi = golemhp(mndx);
+        *how = "fixed (golem)";
+    } else if (is_rider(ptr)) {
+        *lo = 10;
+        *hi = 80;
+        *how = "10d8";
+    } else if (lev > 49) {
+        *lo = *hi = 2 * (lev - 6);
+        *how = "fixed (demon/devil prince)";
+    } else if (ptr->mlet == S_DRAGON && mndx >= PM_GRAY_DRAGON) {
+        *lo = 5 * lev;
+        *hi = 8 * lev;
+        *how = "4*(monster level) + (monster level)d4";
+    } else if (lev == 0) {
+        *lo = 1;
+        *hi = 4;
+        *how = "d4";
+    } else {
+        *lo = lev;
+        *hi = lev * 8;
+        if (is_home_elemental(ptr)) {
+            *lo *= 3;
+            *hi *= 3;
+            *how = "3 * (monster level)d8";
+        } else {
+            *how = "(monster level)d8";
+        }
+    }
+}
+
+/* short verb for an attack's aatyp, matching monattk.h's AT_* */
+static const char *
+mstat_attackverb(aatyp)
+int aatyp;
+{
+    switch (aatyp) {
+    case AT_CLAW: return "Claw";
+    case AT_BITE: return "Bite";
+    case AT_KICK: return "Kick";
+    case AT_BUTT: return "Butt";
+    case AT_TUCH: return "Touch";
+    case AT_STNG: return "Sting";
+    case AT_HUGS: return "Hug";
+    case AT_SPIT: return "Spit";
+    case AT_ENGL: return "Engulf";
+    case AT_BREA: return "Breath";
+    case AT_EXPL: return "Explode";
+    case AT_BOOM: return "Explode (on death)";
+    case AT_GAZE: return "Gaze";
+    case AT_TENT: return "Tentacle";
+    case AT_WEAP: return "Weapon";
+    case AT_MAGC: return "Spell";
+    case AT_NONE: return "Passive";
+    default: return "Attack";
+    }
+}
+
+/* short name for a damage type's adtyp, matching monattk.h's AD_*;
+   physical (AD_PHYS) is omitted by the caller rather than named here */
+static const char *
+mstat_dmgname(adtyp)
+int adtyp;
+{
+    switch (adtyp) {
+    case AD_MAGM: return "Magic missile";
+    case AD_FIRE: return "Fire";
+    case AD_COLD: return "Cold";
+    case AD_SLEE: return "Sleep";
+    case AD_DISN: return "Disintegration";
+    case AD_ELEC: return "Shock";
+    case AD_DRST: return "Poison";
+    case AD_ACID: return "Acid";
+    case AD_BLND: return "Blinding";
+    case AD_STUN: return "Stun";
+    case AD_SLOW: return "Slow";
+    case AD_PLYS: return "Paralysis";
+    case AD_DRLI: return "Drain life";
+    case AD_DREN: return "Drain energy";
+    case AD_STON: return "Petrify";
+    case AD_STCK: return "Sticky";
+    case AD_SGLD: return "Steal gold";
+    case AD_SITM: return "Steal item";
+    case AD_SEDU: return "Seduce";
+    case AD_TLPT: return "Teleport";
+    case AD_RUST: return "Rust";
+    case AD_CONF: return "Confuse";
+    case AD_DGST: return "Digest";
+    case AD_HEAL: return "Heal (self)";
+    case AD_WRAP: return "Wrap";
+    case AD_WERE: return "Lycanthropy";
+    case AD_DRDX: return "Drain Dex";
+    case AD_DRCO: return "Drain Con";
+    case AD_DRIN: return "Drain Int";
+    case AD_DISE: return "Disease";
+    case AD_DCAY: return "Decay";
+    case AD_HALU: return "Hallucination";
+    case AD_DETH: return "Death";
+    case AD_PEST: return "Pestilence";
+    case AD_FAMN: return "Famine";
+    case AD_SLIM: return "Sliming";
+    case AD_ENCH: return "Disenchant";
+    case AD_CORR: return "Corrode";
+    case AD_CLRC: return "Clerical spell";
+    case AD_SPEL: return "Magic spell";
+    case AD_RBRE: return "Breath (random)";
+    case AD_SAMU: return "Steal Amulet";
+    case AD_CURS: return "Curse";
+    default: return (const char *) 0; /* AD_PHYS and anything unlisted */
+    }
+}
+
+/* format ptr->mattk[] into a semicolon-joined "Verb NdD (min-max)[ Type]"
+   list, straight off the real attack table -- skips empty {0,0,0,0}
+   slots (mattk[]'s NO_ATTK convention) */
+static void
+mstat_attacks(ptr, outbuf)
+struct permonst *ptr;
+char *outbuf;
+{
+    int i, any = 0;
+    char frag[80];
+    const char *dmgname;
+
+    outbuf[0] = '\0';
+    for (i = 0; i < NATTK; i++) {
+        struct attack *a = &ptr->mattk[i];
+
+        if (a->aatyp == AT_NONE && a->adtyp == AD_PHYS && a->damn == 0
+            && a->damd == 0)
+            continue;
+        if (a->damn > 0 && a->damd > 0)
+            Sprintf(frag, "%s %dd%d (%d-%d)", mstat_attackverb(a->aatyp),
+                    a->damn, a->damd, a->damn, a->damn * a->damd);
+        else
+            Sprintf(frag, "%s", mstat_attackverb(a->aatyp));
+        dmgname = mstat_dmgname(a->adtyp);
+        if (dmgname) {
+            Strcat(frag, " ");
+            Strcat(frag, dmgname);
+        }
+        if (any)
+            Strcat(outbuf, "; ");
+        Strcat(outbuf, frag);
+        any = 1;
+    }
+    if (!any)
+        Strcpy(outbuf, "none");
+}
+
+/* fills lines[] with a live, code-derived stat block for mndx -- every
+   field comes straight from mons[mndx] or from the same formulas the game
+   itself uses (see mstat_hprange() and the experience() call below), not
+   from any external data source. Returns the number of lines filled. */
+int
+mon_stat_lines(mndx, lines)
+int mndx;
+char lines[MSTAT_MAXLINES][BUFSZ];
+{
+    struct permonst *ptr;
+    struct monst baseline;
+    char namebuf[BUFSZ], resbuf[BUFSZ], attackbuf[BUFSZ], valbuf[BUFSZ];
+    int n = 0, hplo, hphi, xp, algn;
+    const char *how;
+
+    if (mndx < LOW_PM || mndx >= NUMMONS)
+        return 0;
+    ptr = &mons[mndx];
+
+    Strcpy(namebuf, ptr->mname);
+    if (n < MSTAT_MAXLINES)
+        Sprintf(lines[n++], "%s", upstart(namebuf));
+
+    Sprintf(valbuf, "%d", (int) ptr->difficulty);
+    mstat_addfield(lines, &n, "Difficulty:", valbuf);
+    Sprintf(valbuf, "%d", (int) ptr->mlevel);
+    mstat_addfield(lines, &n, "Level:", valbuf);
+    Sprintf(valbuf, "%d", (int) ptr->mmove);
+    mstat_addfield(lines, &n, "Speed:", valbuf);
+    Sprintf(valbuf, "%d", (int) ptr->ac);
+    mstat_addfield(lines, &n, "AC:", valbuf);
+    Sprintf(valbuf, "%d", (int) ptr->mr);
+    mstat_addfield(lines, &n, "MR:", valbuf);
+
+    algn = sgn((int) ptr->maligntyp);
+    Sprintf(valbuf, "%d (%s)", (int) ptr->maligntyp, align_str((aligntyp) algn));
+    mstat_addfield(lines, &n, "Alignment:", valbuf);
+
+    mstat_hprange(mndx, ptr, &hplo, &hphi, &how);
+    Sprintf(valbuf, "%d-%d [%s]", hplo, hphi, how);
+    mstat_addfield(lines, &n, "HP:", valbuf);
+
+    /* baseline XP via the real experience() formula, on a synthetic,
+       zeroed monster at the permonst's base (unadjusted) level; safe
+       because experience() only touches ->data, ->m_lev, ->mrevived,
+       ->mcloned, and find_mac() (which returns ptr->ac when minvent
+       is NULL) */
+    (void) memset((genericptr_t) &baseline, 0, sizeof baseline);
+    baseline.data = ptr;
+    baseline.m_lev = (uchar) ptr->mlevel;
+    xp = experience(&baseline, 0);
+    Sprintf(valbuf, "%d", xp);
+    mstat_addfield(lines, &n, "XP (baseline):", valbuf);
+
+    Sprintf(valbuf, "%u", ptr->cwt);
+    mstat_addfield(lines, &n, "Weight:", valbuf);
+    Sprintf(valbuf, "%u", ptr->cnutrit);
+    mstat_addfield(lines, &n, "Nutrition:", valbuf);
+    mstat_addfield(lines, &n, "Size:", mstat_sizenames[ptr->msize & 7]);
+
+    mstat_addfield(lines, &n, "Genocidable:",
+                   (ptr->geno & G_GENO) ? "yes" : "no");
+
+    resbuf[0] = '\0';
+    if (ptr->mresists & MR_FIRE)
+        Strcat(resbuf, resbuf[0] ? ", fire" : "fire");
+    if (ptr->mresists & MR_COLD)
+        Strcat(resbuf, resbuf[0] ? ", cold" : "cold");
+    if (ptr->mresists & MR_SLEEP)
+        Strcat(resbuf, resbuf[0] ? ", sleep" : "sleep");
+    if (ptr->mresists & MR_DISINT)
+        Strcat(resbuf, resbuf[0] ? ", disintegration" : "disintegration");
+    if (ptr->mresists & MR_ELEC)
+        Strcat(resbuf, resbuf[0] ? ", shock" : "shock");
+    if (ptr->mresists & MR_POISON)
+        Strcat(resbuf, resbuf[0] ? ", poison" : "poison");
+    if (ptr->mresists & MR_ACID)
+        Strcat(resbuf, resbuf[0] ? ", acid" : "acid");
+    if (ptr->mresists & MR_STONE)
+        Strcat(resbuf, resbuf[0] ? ", petrification" : "petrification");
+    if (!resbuf[0])
+        Strcpy(resbuf, "none");
+    mstat_addfield(lines, &n, "Resistances:", resbuf);
+
+    mstat_attacks(ptr, attackbuf);
+    mstat_addfield(lines, &n, "Attacks:", attackbuf);
+
+    mstat_addfield(lines, &n, "Eating corpse:", mon_eaten_intrinsics(mndx));
+
+    return n;
 }
 
 /*mondata.c*/
