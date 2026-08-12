@@ -1149,6 +1149,20 @@ register struct trobj *trop;
                 obj->spe = trop->trspe;
             if (trop->trbless != UNDEF_BLESS)
                 obj->blessed = trop->trbless;
+
+            /* starting inventory only: potions and scrolls are always
+               blessed, except scroll of destroy armor which is always
+               cursed -- overrides whatever trbless said above; doesn't
+               touch anything generated later in the game */
+            if (obj->oclass == POTION_CLASS || obj->oclass == SCROLL_CLASS) {
+                if (otyp == SCR_DESTROY_ARMOR) {
+                    obj->blessed = 0;
+                    obj->cursed = 1;
+                } else {
+                    obj->blessed = 1;
+                    obj->cursed = 0;
+                }
+            }
         }
         /* defined after setting otyp+quan + blessedness */
         obj->owt = weight(obj);
