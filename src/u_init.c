@@ -1158,6 +1158,11 @@ register struct trobj *trop;
                 if (otyp == SCR_DESTROY_ARMOR) {
                     obj->blessed = 0;
                     obj->cursed = 1;
+                } else if (otyp == POT_BOOZE) {
+                    /* blessed booze skips its confusion effect entirely
+                       (see potion.c's POT_BOOZE case) -- leave alone */
+                    obj->blessed = 0;
+                    obj->cursed = 0;
                 } else {
                     obj->blessed = 1;
                     obj->cursed = 0;
