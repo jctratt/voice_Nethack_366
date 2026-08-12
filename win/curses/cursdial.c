@@ -150,9 +150,11 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
     int prompt_width, prompt_height = 1, height = prompt_height;
     char input[BUFSZ];
 #ifdef EDIT_GETLIN
-    static const char editkeys_hint[] =
-        "Enter=OK  Esc=Cancel  Ctrl+U=clear  Ctrl+W=del word";
-    int hint_rows = 1;
+    static const char editkeys_hint1[] =
+        "Enter=OK  Esc=Cancel  Arrows ^B/^F  Home/End ^A/^E";
+    static const char editkeys_hint2[] =
+        "Ctrl+U=clear  Ctrl+W=del word";
+    int hint_rows = 2;
 #else
     int hint_rows = 0;
 #endif
@@ -198,9 +200,9 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
 #ifdef EDIT_GETLIN
     /* widen (up to the terminal limit) so the hint isn't clipped, but
        never force the window wider than the terminal allows */
-    if ((int) sizeof editkeys_hint - 1 > prompt_width
-        && (int) sizeof editkeys_hint - 1 <= maxwidth)
-        prompt_width = (int) sizeof editkeys_hint - 1;
+    if ((int) sizeof editkeys_hint1 - 1 > prompt_width
+        && (int) sizeof editkeys_hint1 - 1 <= maxwidth)
+        prompt_width = (int) sizeof editkeys_hint1 - 1;
 #endif
 
     /* bwin is taller than askwin by hint_rows -- the hint is drawn
@@ -230,7 +232,8 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
 #ifdef EDIT_GETLIN
     /* editing-key reminder -- on bwin (below askwin), not a pline() that
        gets obscured once this popup takes over the screen */
-    mvwaddstr(bwin, 1 + height, 1, editkeys_hint);
+    mvwaddstr(bwin, 1 + height, 1, editkeys_hint1);
+    mvwaddstr(bwin, 2 + height, 1, editkeys_hint2);
     wrefresh(bwin);
 #endif
 
@@ -1187,9 +1190,11 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
     int prompt_width, prompt_height = 1, height = prompt_height;
     char input[BUFSZ];
 #ifdef EDIT_GETLIN
-    static const char editkeys_hint[] =
-        "Enter=OK  Esc=Cancel  Ctrl+U=clear  Ctrl+W=del word";
-    int hint_rows = 1;
+    static const char editkeys_hint1[] =
+        "Enter=OK  Esc=Cancel  Arrows ^B/^F  Home/End ^A/^E";
+    static const char editkeys_hint2[] =
+        "Ctrl+U=clear  Ctrl+W=del word";
+    int hint_rows = 2;
 #else
     int hint_rows = 0;
 #endif
@@ -1231,9 +1236,9 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
 #ifdef EDIT_GETLIN
     /* widen (up to the terminal limit) so the hint isn't clipped, but
        never force the window wider than the terminal allows */
-    if ((int) sizeof editkeys_hint - 1 > prompt_width
-        && (int) sizeof editkeys_hint - 1 <= maxwidth)
-        prompt_width = (int) sizeof editkeys_hint - 1;
+    if ((int) sizeof editkeys_hint1 - 1 > prompt_width
+        && (int) sizeof editkeys_hint1 - 1 <= maxwidth)
+        prompt_width = (int) sizeof editkeys_hint1 - 1;
 #endif
 
     /* bwin is taller than askwin by hint_rows -- the hint is drawn
@@ -1262,7 +1267,8 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
 #ifdef EDIT_GETLIN
     /* editing-key reminder -- on bwin (below askwin), not a pline() that
        gets obscured once this popup takes over the screen */
-    mvwaddstr(bwin, 1 + height, 1, editkeys_hint);
+    mvwaddstr(bwin, 1 + height, 1, editkeys_hint1);
+    mvwaddstr(bwin, 2 + height, 1, editkeys_hint2);
     wrefresh(bwin);
 #endif
 
