@@ -1199,20 +1199,47 @@ curses_enhanced_getline(WINDOW *askwin, char *input, int buffer, int start_row)
                 redraw_input_window(askwin, input, start_row, start_col, win_width, win_height, pos, &cur_row, &cur_col);
             }
         } else if (ch == C('?')) {
-            /* Ctrl+? - show help */
-            wmove(askwin, cur_row + 2, 0);
-            wclrtoeol(askwin);
-            waddstr(askwin, "Editing keys: Arrows/Ctrl+B/F=move, Home/Ctrl+A, End/Ctrl+E, Del/Ctrl+D, Ctrl+W=word, Ctrl+U=line, Ctrl+O=\n (insert newline)");
-            wmove(askwin, cur_row, cur_col);
-            wrefresh(askwin);
-            /* Wait for a key to dismiss help */
-            wgetch(askwin);
-            /* Clear help line and redraw input */
-            wmove(askwin, cur_row + 2, 0);
-            wclrtoeol(askwin);
-            /* Redraw the input in case it was scrolled */
+            /* Ctrl+? - show help in its own popup rather than cramming it
+               into askwin (which is only ever sized for the prompt+input,
+               not this) -- that's what was cutting it off on the right */
+            static const char *const helplines[] = {
+                "Arrows/Ctrl+B,F = move    Home/Ctrl+A = start",
+                "End/Ctrl+E = end          Del/Ctrl+D = delete char",
+                "Ctrl+W = delete word      Ctrl+U = clear line",
+                "Ctrl+O = insert newline",
+                "",
+                "(press any key to continue)",
+            };
+            int nlines = (int) (sizeof helplines / sizeof helplines[0]);
+            int helpw = 0, li;
+            WINDOW *helpwin;
+
+            for (li = 0; li < nlines; li++) {
+                int l = (int) strlen(helplines[li]);
+                if (l > helpw)
+                    helpw = l;
+            }
+            helpw += 2;
+            helpwin = curses_create_window(helpw, nlines, CENTER);
+            for (li = 0; li < nlines; li++)
+                mvwaddstr(helpwin, li, 0, helplines[li]);
+            wrefresh(helpwin);
+            /* wait for an actual keypress -- the main input loop's 100ms
+               wtimeout() applied to wgetch() here too, so this used to
+               return via the timeout almost immediately (ERR) and the
+               caller just carried on, making the help flash and vanish */
+            wtimeout(helpwin, -1);
+            (void) wgetch(helpwin);
+            delwin(helpwin);
+
+            /* the popup may have overlapped other windows (map, status);
+               repaint everything, then redraw askwin on top */
+            if (iflags.window_inited)
+                curses_refresh_nethack_windows();
+            touchwin(askwin);
             redraw_input_window(askwin, input, start_row, start_col, win_width, win_height, pos, &cur_row, &cur_col);
             wmove(askwin, cur_row, cur_col);
+            wrefresh(askwin);
             continue;
         } else if ((unsigned char) ch >= 32 && ch != 127 && len < max_len) {
             /* Regular character - insert at cursor */
