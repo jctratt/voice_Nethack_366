@@ -1050,6 +1050,10 @@ register struct trobj *trop;
                    /* 'useless' items */
                    || otyp == POT_HALLUCINATION
                    || otyp == POT_ACID
+                   /* holy water should only come from Priest's fixed
+                      starting kit, not a random potion roll for anyone
+                      else */
+                   || otyp == POT_WATER
                    || otyp == SCR_AMNESIA
                    || otyp == SCR_FIRE
                    || otyp == SCR_BLANK_PAPER
