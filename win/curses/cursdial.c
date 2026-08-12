@@ -330,10 +330,15 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
     twin = newwin(height, width, winy + 2, winx + 1);
     keypad(twin, TRUE);
 
-    /* draw prompt and help - show available editing keys (2 lines, compact) */
+    /* draw prompt and help - show available editing keys (2 short lines
+       that actually fit within 'width', rather than one long line that
+       either clips at the border or wraps onto the row below and gets
+       stomped by whatever's drawn there next) */
     mvwaddstr(bwin, 0, 1, prompt);
-    mvwaddstr(bwin, height + 2, 1, "Ctrl+S=Save  Esc=Cancel  Arrows ^B/^F  Home/End ^A/^E  Del/^D  ^K=EOL ^W=word ^U=line");
-    mvwaddstr(bwin, height + 3, 1, "                                                                     ");
+    mvwaddstr(bwin, height + 2, 1,
+              "Ctrl+S=Save  Esc=Cancel  Arrows ^B/^F  Home/End ^A/^E");
+    mvwaddstr(bwin, height + 3, 1, "Del/^D  ^K=EOL  ^W=word  ^U=line");
+    wclrtoeol(bwin);
     wrefresh(bwin);
 
     /* initialize buffer with existing content */
