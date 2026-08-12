@@ -8176,6 +8176,31 @@ check_voice_exceptions(const char *text)
     return (struct voice_exception *) 0; // No match found
 }
 
+/* trim surrounding whitespace, then one matching pair of leading/trailing
+   '"' if present -- parse_config_line() only strips the '=' and one space
+   after the keyword, so a value like VOICE_FORCE="pattern"=>text still has
+   its literal quote characters when it gets here, same as every other
+   quoted config value in this codebase gets stripped by its own parser
+   (MSGTYPE's sscanf "%10s \"%255[^\"]\"", for one) */
+static void
+dequote_inplace(s)
+char *s;
+{
+    size_t len;
+
+    if (!s)
+        return;
+    while (*s == ' ' || *s == '\t')
+        ++s;
+    len = strlen(s);
+    while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t'))
+        s[--len] = '\0';
+    if (len >= 2 && s[0] == '"' && s[len - 1] == '"') {
+        memmove(s, s + 1, len - 2);
+        s[len - 2] = '\0';
+    }
+}
+
 int
 add_voice_force(const char *pattern)
 {
@@ -8222,6 +8247,8 @@ add_voice_force(const char *pattern)
         }
         speak_text = NULL; // NULL means use full message
     }
+    dequote_inplace(match_pattern);
+    dequote_inplace(speak_text);
 
     // Validate the regex pattern
     reti = regcomp(&regex, match_pattern, REG_EXTENDED);
