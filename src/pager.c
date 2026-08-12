@@ -18,7 +18,7 @@ STATIC_DCL struct permonst *FDECL(lookat, (int, int, char *, char *));
 STATIC_DCL void FDECL(checkfile, (char *, struct permonst *,
                                   BOOLEAN_P, BOOLEAN_P, char *));
 STATIC_DCL void FDECL(look_all, (BOOLEAN_P,BOOLEAN_P));
-STATIC_DCL void NDECL(dowhatis_hasintrinsics);
+STATIC_DCL int NDECL(dowhatis_hasintrinsics);
 STATIC_DCL struct obj *FDECL(corpse_pick, (struct obj *));
 STATIC_DCL void FDECL(do_supplemental_info, (char *, struct permonst *,
                                              BOOLEAN_P));
@@ -1278,8 +1278,7 @@ coord *click_cc;
             look_all(FALSE, FALSE); /* list all objects */
             return 0;
         case '.':
-            dowhatis_hasintrinsics();
-            return 0;
+            return dowhatis_hasintrinsics();
         }
     } else { /* clicklook */
         cc.x = click_cc->x;
@@ -1418,7 +1417,7 @@ struct obj *ofirst;
    does) -- lets the player check a monster via the map, inventory, a
    typed name, or the square they're standing on, without needing to
    actually eat anything or fight it first */
-STATIC_OVL void
+STATIC_OVL int
 dowhatis_hasintrinsics()
 {
     menu_item *pick_list = (menu_item *) 0;
@@ -1428,6 +1427,8 @@ dowhatis_hasintrinsics()
     coord cc;
     struct obj *otmp;
     int mndx = NON_PM;
+    boolean have_corpse = FALSE, corpse_carried = FALSE,
+            corpse_at_hero = FALSE;
 
     any = zeroany;
     win = create_nhwindow(NHW_MENU);
@@ -1457,21 +1458,23 @@ dowhatis_hasintrinsics()
 
         if (u.uswallow) {
             pline("You can't look around while swallowed.");
-            return;
+            return 0;
         }
         cc.x = u.ux;
         cc.y = u.uy;
         if (getpos(&cc, FALSE, "a monster or corpse") < 0 || cc.x < 0)
-            return;
+            return 0;
         if ((mtmp = m_at(cc.x, cc.y)) != 0) {
             mndx = monsndx(mtmp->data);
         } else if ((otmp = sobj_at(CORPSE, cc.x, cc.y)) != 0) {
             if ((otmp = corpse_pick(otmp)) == 0)
-                return;
+                return 0;
             mndx = otmp->corpsenm;
+            have_corpse = TRUE;
+            corpse_at_hero = (cc.x == u.ux && cc.y == u.uy);
         } else {
             pline("There's no monster or corpse there.");
-            return;
+            return 0;
         }
         break;
     }
@@ -1479,15 +1482,17 @@ dowhatis_hasintrinsics()
         char invlet = display_inventory((const char *) 0, TRUE);
 
         if (!invlet || invlet == '\033')
-            return;
+            return 0;
         for (otmp = invent; otmp; otmp = otmp->nobj)
             if (otmp->invlet == invlet)
                 break;
         if (!otmp || otmp->otyp != CORPSE) {
             pline("That's not a corpse.");
-            return;
+            return 0;
         }
         mndx = otmp->corpsenm;
+        have_corpse = TRUE;
+        corpse_carried = TRUE;
         break;
     }
     case '?': {
@@ -1495,11 +1500,11 @@ dowhatis_hasintrinsics()
 
         getlin("What monster? (type the name)", out_str);
         if (out_str[0] == '\0' || out_str[0] == '\033')
-            return;
+            return 0;
         mungspaces(out_str);
         if ((mndx = name_to_mon(out_str)) == NON_PM) {
             pline("I've never heard of such a monster.");
-            return;
+            return 0;
         }
         break;
     }
@@ -1508,33 +1513,65 @@ dowhatis_hasintrinsics()
 
         if (!ofirst) {
             pline("There's no corpse here.");
-            return;
+            return 0;
         }
         if ((otmp = corpse_pick(ofirst)) == 0)
-            return;
+            return 0;
         mndx = otmp->corpsenm;
+        have_corpse = TRUE;
+        corpse_at_hero = TRUE;
         break;
     }
     default:
-        return;
+        return 0;
     }
 
     if (mndx < LOW_PM || mndx >= NUMMONS) {
         pline("That corpse has no discernible monster type.");
-        return;
+        return 0;
     }
     {
         char statlines[MSTAT_MAXLINES][BUFSZ];
         int nlines = mon_stat_lines(mndx, statlines);
         int k;
         winid statwin;
+        boolean can_eat = have_corpse && (corpse_carried || corpse_at_hero),
+                can_pickup = have_corpse && corpse_at_hero && !corpse_carried;
+        int action = '\0';
 
-        statwin = create_nhwindow(NHW_TEXT);
+        statwin = create_nhwindow(NHW_MENU);
+        start_menu(statwin);
+        any = zeroany;
         for (k = 0; k < nlines; k++)
-            putstr(statwin, 0, statlines[k]);
-        display_nhwindow(statwin, TRUE);
+            add_menu(statwin, NO_GLYPH, &any, 0, 0, ATR_NONE, statlines[k],
+                     MENU_UNSELECTED);
+        if (can_eat || can_pickup) {
+            add_menu(statwin, NO_GLYPH, &any, 0, 0, ATR_NONE, "",
+                      MENU_UNSELECTED);
+            if (can_eat) {
+                any.a_char = 'e';
+                add_menu(statwin, NO_GLYPH, &any, any.a_char, 0, ATR_NONE,
+                          "eat this corpse", MENU_UNSELECTED);
+            }
+            if (can_pickup) {
+                any.a_char = 'p';
+                add_menu(statwin, NO_GLYPH, &any, any.a_char, 0, ATR_NONE,
+                          "pick up this corpse", MENU_UNSELECTED);
+            }
+        }
+        end_menu(statwin, (char *) 0);
+        if (select_menu(statwin, PICK_ONE, &pick_list) > 0) {
+            action = pick_list->item.a_char;
+            free((genericptr_t) pick_list);
+        }
         destroy_nhwindow(statwin);
+
+        if (action == 'e')
+            return doeat();
+        else if (action == 'p')
+            return dopickup();
     }
+    return 0;
 }
 
 STATIC_OVL void
