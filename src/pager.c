@@ -7,6 +7,9 @@
 /* a few other help related facilities */
 
 #include "hack.h"
+#ifdef CURSES_GRAPHICS
+#include <curses.h>
+#endif
 #include "dlb.h"
 
 STATIC_DCL boolean FDECL(is_swallow_sym, (int));
@@ -1536,7 +1539,9 @@ dowhatis_hasintrinsics()
         int k;
         winid statwin;
         boolean can_eat = have_corpse && (corpse_carried || corpse_at_hero),
-                can_pickup = have_corpse && corpse_at_hero && !corpse_carried;
+                can_pickup = have_corpse && corpse_at_hero && !corpse_carried,
+                can_sac = have_corpse && (corpse_carried || corpse_at_hero)
+                          && IS_ALTAR(levl[u.ux][u.uy].typ);
         int action = '\0';
 
         statwin = create_nhwindow(NHW_MENU);
@@ -1545,7 +1550,7 @@ dowhatis_hasintrinsics()
         for (k = 0; k < nlines; k++)
             add_menu(statwin, NO_GLYPH, &any, 0, 0, ATR_NONE, statlines[k],
                      MENU_UNSELECTED);
-        if (can_eat || can_pickup) {
+        if (can_eat || can_pickup || can_sac) {
             add_menu(statwin, NO_GLYPH, &any, 0, 0, ATR_NONE, "",
                       MENU_UNSELECTED);
             if (can_eat) {
@@ -1558,6 +1563,12 @@ dowhatis_hasintrinsics()
                 add_menu(statwin, NO_GLYPH, &any, any.a_char, 0, ATR_NONE,
                           "pick up this corpse", MENU_UNSELECTED);
             }
+            if (can_sac) {
+                any.a_char = 's';
+                add_menu(statwin, NO_GLYPH, &any, any.a_char, 0, ATR_NONE,
+                          "sacrifice this corpse on the altar",
+                          MENU_UNSELECTED);
+            }
         }
         end_menu(statwin, (char *) 0);
         if (select_menu(statwin, PICK_ONE, &pick_list) > 0) {
@@ -1566,10 +1577,19 @@ dowhatis_hasintrinsics()
         }
         destroy_nhwindow(statwin);
 
+        /* the menu interaction above can leave stray input queued up
+           (e.g. from the terminal) that the normal per-turn command loop
+           never gets a chance to drain before we go straight into another
+           command below; without this, a leftover byte can get replayed
+           as an unintended follow-up keystroke */
+        flushinp();
+
         if (action == 'e')
             return doeat();
         else if (action == 'p')
             return dopickup();
+        else if (action == 's')
+            return dosacrifice();
     }
     return 0;
 }
