@@ -151,10 +151,10 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
     char input[BUFSZ];
 #ifdef EDIT_GETLIN
     static const char editkeys_hint[] =
-        "Ctrl+U=clear  Ctrl+W=del word  Ctrl+A/E=start/end  Ctrl+?=more";
-    int hint_row = 1;
+        "Enter=OK  Esc=Cancel  Ctrl+U=clear  Ctrl+W=del word";
+    int hint_rows = 1;
 #else
-    int hint_row = 0;
+    int hint_rows = 0;
 #endif
 
     /* if messages were being suppressed for the remainder of the turn,
@@ -195,9 +195,18 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
         }
         free(tmpstr);
     }
-    height += hint_row;
+#ifdef EDIT_GETLIN
+    /* widen (up to the terminal limit) so the hint isn't clipped, but
+       never force the window wider than the terminal allows */
+    if ((int) sizeof editkeys_hint - 1 > prompt_width
+        && (int) sizeof editkeys_hint - 1 <= maxwidth)
+        prompt_width = (int) sizeof editkeys_hint - 1;
+#endif
 
-    bwin = curses_create_window(prompt_width, height,
+    /* bwin is taller than askwin by hint_rows -- the hint is drawn
+       directly on bwin, below askwin's footprint, so redrawing askwin's
+       content (every keystroke) never touches it */
+    bwin = curses_create_window(prompt_width, height + hint_rows,
                                 iflags.window_inited ? UP : CENTER);
     wrefresh(bwin);
     getbegyx(bwin, winy, winx);
@@ -219,14 +228,14 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
         free(tmpstr);
     }
 #ifdef EDIT_GETLIN
-    /* editing-key reminder -- shown in the dialog itself (not just via
-       pline(), which gets obscured once this popup takes over the
-       screen) so it's actually visible while typing */
-    mvwaddstr(askwin, prompt_height, 0, editkeys_hint);
+    /* editing-key reminder -- on bwin (below askwin), not a pline() that
+       gets obscured once this popup takes over the screen */
+    mvwaddstr(bwin, 1 + height, 1, editkeys_hint);
+    wrefresh(bwin);
 #endif
 
-    /* Move to the next line for input (after the prompt + hint) */
-    wmove(askwin, prompt_height + hint_row, 0);
+    /* Move to the next line for input (after the prompt) */
+    wmove(askwin, prompt_height, 0);
 
     /* Initialize input buffer with existing content if EDIT_GETLIN is enabled */
 #ifdef EDIT_GETLIN
@@ -240,7 +249,7 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
 #endif
 
     /* Use enhanced input with cursor navigation */
-    curses_enhanced_getline(askwin, input, buffer, prompt_height + hint_row);
+    curses_enhanced_getline(askwin, input, buffer, prompt_height);
 
     Strcpy(answer, input);
     {
@@ -262,10 +271,10 @@ curses_name_input_dialog(const char *prompt, char *answer, int buffer)
 }
 
 /* Multiline input dialog: full-featured text editor with cursor navigation.
-   Supported keys:
-    - Ctrl+?: Show help (this dialog)
+   Supported keys (also shown in the dialog's own bottom hint line):
     - Ctrl+S: Save and exit
-    - ESC: Ignored (does not cancel; use Ctrl+S to save)
+    - ESC: Cancel and discard edits made this session (buf is left exactly
+      as it was on entry)
    - Enter: Insert newline
    - Backspace/Delete: Delete character
    - Arrow keys: Move cursor (up/down/left/right)
@@ -289,6 +298,8 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
     int i;
     int ch;
     int len = 0;
+    char *orig_buf;
+    boolean cancelled = FALSE;
 
     if (!prompt || !buf || bufsize <= 0)
         return;
@@ -297,6 +308,11 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
 
     if (bufsize > BUFSZ * 4)
         bufsize = BUFSZ * 4;
+
+    /* remember the starting content so ESC can discard in-progress edits
+       and leave the caller's buffer untouched -- buf itself is edited in
+       place below, there's no separate working copy otherwise */
+    orig_buf = dupstr(buf);
 
     /* Basic sizing relative to terminal */
     width = min(width, term_cols - 6);
@@ -316,7 +332,7 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
 
     /* draw prompt and help - show available editing keys (2 lines, compact) */
     mvwaddstr(bwin, 0, 1, prompt);
-    mvwaddstr(bwin, height + 2, 1, "Ctrl+?=Help  Ctrl+S=Save  Arrows ^B/^F  Home/End ^A/^E  Del/^D  ^K=EOL ^W=word ^U=line");
+    mvwaddstr(bwin, height + 2, 1, "Ctrl+S=Save  Esc=Cancel  Arrows ^B/^F  Home/End ^A/^E  Del/^D  ^K=EOL ^W=word ^U=line");
     mvwaddstr(bwin, height + 3, 1, "                                                                     ");
     wrefresh(bwin);
 
@@ -394,79 +410,7 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
             continue;
         }
 
-        if (ch == 127 /* ^? (DEL) */ || ch == C('?')) {
-            /* Show help popup */
-            struct help_item {
-                const char *action;
-                const char *keys;
-            };
-                /* Keep help text aligned by rendering two computed columns
-                    (action on the left, key binding right-aligned), rather
-                    than relying on fragile space-padded literal strings. */
-                const struct help_item help_items[] = {
-                { "Help (this window)", "Ctrl+?" },
-                { "Save and exit", "Ctrl+S" },
-                { "Move cursor", "Arrows" },
-                { "Move left/right", "Ctrl+B / ^F" },
-                { "Line start/end", "Home/End" },
-                { "Buffer start/end", "Ctrl+A / ^E" },
-                { "Jump by word", "Ctrl+Left/Right" },
-                { "Delete at cursor", "Del / ^D" },
-                { "Delete word backward", "^W" },
-                { "Delete word forward", "^Delete" },
-                { "Delete from cursor to end of line", "^K" },
-                { "Delete current line", "^U" }
-            };
-            int hl = (int) (sizeof(help_items) / sizeof(help_items[0]));
-            int max_action = 0, max_keys = 0;
-            int ii;
-            int h, w, wy, wx;
-            int action_col, key_col, action_room;
-            WINDOW *hwin;
-
-            for (ii = 0; ii < hl; ii++) {
-                int action_len = (int) strlen(help_items[ii].action);
-                int keys_len = (int) strlen(help_items[ii].keys);
-                if (action_len > max_action)
-                    max_action = action_len;
-                if (keys_len > max_keys)
-                    max_keys = keys_len;
-            }
-
-            h = min(hl + 4, term_rows - 4);
-            w = min(max_action + max_keys + 10, term_cols - 4);
-            wy = (term_rows - h) / 2;
-            wx = (term_cols - w) / 2;
-            action_col = 3;
-            key_col = w - 3 - max_keys;
-            if (key_col <= action_col + 2)
-                key_col = action_col + 3;
-            action_room = key_col - action_col - 1;
-            if (action_room < 1)
-                action_room = 1;
-
-            hwin = newwin(h, w, wy, wx);
-            box(hwin, 0, 0);
-            for (ii = 0; ii < hl && ii < h - 3; ii++) {
-                mvwprintw(hwin, ii + 1, action_col, "%-*.*s",
-                          action_room, action_room, help_items[ii].action);
-                mvwprintw(hwin, ii + 1, key_col, "%*.*s",
-                          max_keys, max_keys, help_items[ii].keys);
-            }
-            mvwprintw(hwin, h - 2, 3, "Press any key to continue");
-            wrefresh(hwin);
-            wgetch(hwin);
-            delwin(hwin);
-            /* Refresh underlying game windows first, then restore the dialog windows
-               so the editor (box and inner text) is visible again with the cursor. */
-            if (iflags.window_inited)
-                curses_refresh_nethack_windows();
-            touchwin(bwin);
-            wrefresh(bwin);
-            touchwin(twin);
-            wrefresh(twin);
-            continue;
-        } else if (ch == 19 /* Ctrl+S */) {
+        if (ch == 19 /* Ctrl+S */) {
             /* Debug: Ctrl+S pressed in editor */
             curses_debug_log("curses_multiline_input_dialog: Ctrl+S pressed (saving)");
             /* Save and exit */
@@ -571,11 +515,14 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
                 /* ESC O sequences not used by this editor; ignore safely */
                 int seq_ch = wgetch(twin);
                 if (seq_ch != ERR) ungetch(seq_ch);
+            } else if (next_ch == ERR) {
+                /* genuine standalone ESC (no follow-up byte arrived) ->
+                   cancel and discard whatever was typed this session */
+                cancelled = TRUE;
+                break;
             } else {
-                /* Standalone ESC or ESC+other -> ignore */
-                if (next_ch != ERR) {
-                    ungetch(next_ch);
-                }
+                /* ESC followed by something unrecognized -> ignore both */
+                ungetch(next_ch);
             }
             continue;
         } else if (ch == KEY_LEFT) {
@@ -728,6 +675,10 @@ curses_multiline_input_dialog(const char *prompt, char *buf, int bufsize)
             }
         }
     }
+
+    if (cancelled)
+        Strcpy(buf, orig_buf);
+    free((genericptr_t) orig_buf);
 
     /* restore state - keep noecho like the working curses_enhanced_getline */
     curs_set(0);
@@ -1088,11 +1039,17 @@ curses_enhanced_getline(WINDOW *askwin, char *input, int buffer, int start_row)
                     pos = len;
                     calc_cursor_pos(pos, input, start_row, start_col, win_width, &cur_row, &cur_col);
                 }
-            } else {
-                /* Not an escape sequence, treat ESC as save and close */
-                /* Leave current input buffer as-is and finish input */
-                input[len] = '\0';
+            } else if (next_ch == ERR) {
+                /* genuine standalone ESC (no follow-up byte arrived) ->
+                   cancel like plain getlin() does: signal it the same way
+                   so existing "if (!*buf || *buf == '\033') return;"
+                   callers keep working unchanged */
+                input[0] = '\033';
+                input[1] = '\0';
                 break;
+            } else {
+                /* ESC followed by something unrecognized -> ignore both */
+                ungetch(next_ch);
             }
         } else if (ch == erase_char || ch == '\b' || ch == KEY_BACKSPACE) {
             /* Backspace - delete character before cursor */
@@ -1198,49 +1155,6 @@ curses_enhanced_getline(WINDOW *askwin, char *input, int buffer, int start_row)
                 /* Redraw entire input (newline will move cursor to next line) */
                 redraw_input_window(askwin, input, start_row, start_col, win_width, win_height, pos, &cur_row, &cur_col);
             }
-        } else if (ch == C('?')) {
-            /* Ctrl+? - show help in its own popup rather than cramming it
-               into askwin (which is only ever sized for the prompt+input,
-               not this) -- that's what was cutting it off on the right */
-            static const char *const helplines[] = {
-                "Arrows/Ctrl+B,F = move    Home/Ctrl+A = start",
-                "End/Ctrl+E = end          Del/Ctrl+D = delete char",
-                "Ctrl+W = delete word      Ctrl+U = clear line",
-                "Ctrl+O = insert newline",
-                "",
-                "(press any key to continue)",
-            };
-            int nlines = (int) (sizeof helplines / sizeof helplines[0]);
-            int helpw = 0, li;
-            WINDOW *helpwin;
-
-            for (li = 0; li < nlines; li++) {
-                int l = (int) strlen(helplines[li]);
-                if (l > helpw)
-                    helpw = l;
-            }
-            helpw += 2;
-            helpwin = curses_create_window(helpw, nlines, CENTER);
-            for (li = 0; li < nlines; li++)
-                mvwaddstr(helpwin, li, 0, helplines[li]);
-            wrefresh(helpwin);
-            /* wait for an actual keypress -- the main input loop's 100ms
-               wtimeout() applied to wgetch() here too, so this used to
-               return via the timeout almost immediately (ERR) and the
-               caller just carried on, making the help flash and vanish */
-            wtimeout(helpwin, -1);
-            (void) wgetch(helpwin);
-            delwin(helpwin);
-
-            /* the popup may have overlapped other windows (map, status);
-               repaint everything, then redraw askwin on top */
-            if (iflags.window_inited)
-                curses_refresh_nethack_windows();
-            touchwin(askwin);
-            redraw_input_window(askwin, input, start_row, start_col, win_width, win_height, pos, &cur_row, &cur_col);
-            wmove(askwin, cur_row, cur_col);
-            wrefresh(askwin);
-            continue;
         } else if ((unsigned char) ch >= 32 && ch != 127 && len < max_len) {
             /* Regular character - insert at cursor */
             /* Shift characters right to make room */
@@ -1269,10 +1183,10 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
     char input[BUFSZ];
 #ifdef EDIT_GETLIN
     static const char editkeys_hint[] =
-        "Ctrl+U=clear  Ctrl+W=del word  Ctrl+A/E=start/end  Ctrl+?=more";
-    int hint_row = 1;
+        "Enter=OK  Esc=Cancel  Ctrl+U=clear  Ctrl+W=del word";
+    int hint_rows = 1;
 #else
-    int hint_row = 0;
+    int hint_rows = 0;
 #endif
 
     /* if messages were being suppressed for the remainder of the turn,
@@ -1309,9 +1223,18 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
         }
         free(tmpstr);
     }
-    height += hint_row;
+#ifdef EDIT_GETLIN
+    /* widen (up to the terminal limit) so the hint isn't clipped, but
+       never force the window wider than the terminal allows */
+    if ((int) sizeof editkeys_hint - 1 > prompt_width
+        && (int) sizeof editkeys_hint - 1 <= maxwidth)
+        prompt_width = (int) sizeof editkeys_hint - 1;
+#endif
 
-    bwin = curses_create_window(prompt_width, height,
+    /* bwin is taller than askwin by hint_rows -- the hint is drawn
+       directly on bwin, below askwin's footprint, so redrawing askwin's
+       content (every keystroke) never touches it */
+    bwin = curses_create_window(prompt_width, height + hint_rows,
                                 iflags.window_inited ? UP : CENTER);
     wrefresh(bwin);
     getbegyx(bwin, winy, winx);
@@ -1332,9 +1255,10 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
         free(tmpstr);
     }
 #ifdef EDIT_GETLIN
-    /* editing-key reminder -- shown in the dialog itself so it's actually
-       visible while typing, instead of a pline() the popup obscures */
-    mvwaddstr(askwin, prompt_height, 0, editkeys_hint);
+    /* editing-key reminder -- on bwin (below askwin), not a pline() that
+       gets obscured once this popup takes over the screen */
+    mvwaddstr(bwin, 1 + height, 1, editkeys_hint);
+    wrefresh(bwin);
 #endif
 
     /* Initialize input buffer with existing content if EDIT_GETLIN is enabled */
@@ -1349,7 +1273,7 @@ curses_line_input_dialog(const char *prompt, char *answer, int buffer)
 #endif
 
     /* Use enhanced input with cursor navigation */
-    curses_enhanced_getline(askwin, input, buffer, prompt_height + hint_row);
+    curses_enhanced_getline(askwin, input, buffer, prompt_height);
 
     Strcpy(answer, input);
     {

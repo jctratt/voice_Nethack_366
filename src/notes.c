@@ -353,7 +353,7 @@ donotes(void)
                 char buf[4096];
                 buf[0] = '\0';
 #ifdef CURSES_GRAPHICS
-                curses_multiline_input_dialog("New note (Ctrl+?=Help, Ctrl+S=Save)", buf, sizeof buf);
+                curses_multiline_input_dialog("New note", buf, sizeof buf);
                 if (buf[0]) {
                     add_note(buf);
                     pline("Note added.");
@@ -388,7 +388,7 @@ donotes(void)
                 char buf[4096];
                 Strcpy(buf, get_note(note_idx));
 #ifdef CURSES_GRAPHICS
-                curses_multiline_input_dialog("Edit note (Ctrl+?=Help, Ctrl+S=Save)", buf, sizeof buf);
+                curses_multiline_input_dialog("Edit note", buf, sizeof buf);
                 if (buf[0]) {
                     set_note(note_idx, buf);
                     pline("Note updated.");
