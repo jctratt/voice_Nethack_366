@@ -1688,30 +1688,47 @@ struct obj *obj;
             Strcpy(buf, objtype_name);
         } else {
             /* No persistent name: build a short random-ish candidate name
-               (<=10 chars) based on the type's short xname and append
-               compact shop/unpaid price hints when available. */
+               based on the type's short xname and append compact
+               shop/unpaid price hints when available. */
             /* Prefer the object's appearance/pseudo-name (oc_descr) which
                holds scroll fake-names, potion colours, wand materials, etc. */
             const char *base = OBJ_DESCR(objects[obj->otyp]);
             if (!base || !*base)
                 base = simpleonames(obj);
             char tmp[BUFSZ];
-            char shortname[11];
+            char shortname[24];
             const char *p;
             int si = 0;
+            /* gems/glass: several distinct real types can share the same
+               appearance (color) in a given game, so the suggested name
+               would otherwise be identical for all of them -- reserve
+               room for a random disambiguating suffix below */
+            boolean gem = (obj->oclass == GEM_CLASS);
+            int maxbase = gem ? ((int) sizeof shortname - 1 - 3)
+                               : ((int) sizeof shortname - 1);
 
             Strcpy(tmp, base ? base : "item");
-            if ((p = index(tmp, ' ')) != 0)
-                *(char *) p = '\0';
-            for (p = tmp; *p && si < (int) sizeof shortname - 1; ++p) {
+            /* keep the full (possibly multi-word) description -- spaces
+               and other punctuation become hyphens below rather than
+               truncating at the first word */
+            for (p = tmp; *p && si < maxbase; ++p) {
                 if (isalnum((unsigned char) *p))
                     shortname[si++] = (char) *p;
                 else if (si > 0 && shortname[si - 1] != '-')
                     shortname[si++] = '-';
             }
+            if (si > 0 && shortname[si - 1] == '-')
+                --si; /* no trailing hyphen */
             shortname[si] = '\0';
             if (!shortname[0])
                 Sprintf(shortname, "item%u", rn2_on_display_rng(100));
+            if (gem) {
+                char suf[5];
+
+                Sprintf(suf, "-%c%c", 'a' + rn2_on_display_rng(26),
+                        'a' + rn2_on_display_rng(26));
+                Strcat(shortname, suf);
+            }
 
             Strcpy(buf, shortname);
             /* always include a trailing space per request */
