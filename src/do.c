@@ -1083,6 +1083,8 @@ dodown()
     if (trap && Is_stronghold(&u.uz)) {
         goto_hell(FALSE, TRUE);
     } else {
+        if (!trap) /* deliberate staircase/ladder use, not a trapdoor fall */
+            offer_leave_pets_behind();
         at_ladder = (boolean) (levl[u.ux][u.uy].typ == LADDER);
         next_level(!trap);
         at_ladder = FALSE;
@@ -1136,6 +1138,7 @@ doup()
         You("are held back by your pet!");
         return 0;
     }
+    offer_leave_pets_behind();
     at_ladder = (boolean) (levl[u.ux][u.uy].typ == LADDER);
     prev_level(TRUE);
     at_ladder = FALSE;

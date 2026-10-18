@@ -344,13 +344,22 @@ register struct monst *mtmp;
     if (is_safepet(mtmp) && !context.forcefight) {
         if (!uwep || uwep->oartifact != ART_STORMBRINGER) {
             /* There are some additional considerations: this won't work
-             * if in a shop or Punished or you miss a random roll or
+             * if in a shop or Punished or
              * if you can walk thru walls and your pet cannot (KAA) or
              * if your pet is a long worm with a tail.
              * There's also a chance of displacing a "frozen" monster:
              * sleeping monsters might magically walk in their sleep.
+             *
+             * The classic "miss a random roll" (!rn2(7)) case has been
+             * replaced by a size-based chance: tiny/small/medium pets
+             * (cat, dog, ...) are never big enough to block a swap, but
+             * large/huge/gigantic ones (horse, giant, ...) have a real
+             * chance of being too much of a squeeze this turn.
              */
-            boolean foo = (Punished || !rn2(7)
+            int swap_failchance = pet_swap_failchance(mtmp->data);
+            boolean size_block = (swap_failchance > 0
+                                  && !rn2(swap_failchance));
+            boolean foo = (Punished || size_block
                            || (is_longworm(mtmp->data) && mtmp->wormno)),
                     inshop = FALSE;
             char *p;
@@ -370,7 +379,12 @@ register struct monst *mtmp;
                 monflee(mtmp, rnd(6), FALSE, FALSE);
                 Strcpy(buf, y_monnam(mtmp));
                 buf[0] = highc(buf[0]);
-                You("stop.  %s is in the way!", buf);
+                if (size_block && !Punished
+                    && !(is_longworm(mtmp->data) && mtmp->wormno) && !inshop)
+                    pline("It's too tight a squeeze to swap places with %s!",
+                          buf);
+                else
+                    You("stop.  %s is in the way!", buf);
                 context.travel = context.travel1 = context.mv = context.run
                     = 0;
                 return TRUE;

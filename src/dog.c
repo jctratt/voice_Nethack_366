@@ -6,6 +6,7 @@
 #include "hack.h"
 
 STATIC_DCL int NDECL(pet_type);
+STATIC_DCL boolean FDECL(safe_petspot, (struct monst *, coord *));
 
 void
 newedog(mtmp)
@@ -558,6 +559,157 @@ long nmv; /* number of moves */
         mtmp->mhp = mtmp->mhpmax;
     else
         mtmp->mhp += imv;
+}
+
+/* find a spot for 'mtmp' that is neither near the hero (monnear() would
+   be true, so keepdogs()/domove() would still treat it as accompanying
+   or swappable) nor on any up/down stairway or ladder on this level.
+   Searches successively larger rings around the hero, same strategy as
+   enexto_core(), so the chosen spot is the nearest one that qualifies. */
+STATIC_OVL boolean
+safe_petspot(mtmp, ccout)
+struct monst *mtmp;
+coord *ccout;
+{
+    coord good[32];
+    int ngood, x, y, range, rangemax, xmin, xmax, ymin, ymax;
+
+    xmax = max(u.ux - 1, (COLNO - 1) - u.ux);
+    ymax = max(u.uy, (ROWNO - 1) - u.uy);
+    rangemax = max(xmax, ymax);
+
+    ngood = 0;
+    for (range = 2; range <= rangemax && !ngood; range++) {
+        xmin = max(1, u.ux - range);
+        xmax = min(COLNO - 1, u.ux + range);
+        ymin = max(0, u.uy - range);
+        ymax = min(ROWNO - 1, u.uy + range);
+
+#define ADD_PETSPOT_CAND(px, py)                                     \
+    do {                                                             \
+        if (dist2(px, py, u.ux, u.uy) >= 3 && !On_stairs(px, py)     \
+            && goodpos(px, py, mtmp, 0) && ngood < SIZE(good)) {     \
+            good[ngood].x = (px);                                   \
+            good[ngood].y = (py);                                   \
+            ngood++;                                                \
+        }                                                            \
+    } while (0)
+
+        for (x = xmin; x <= xmax; x++) {
+            ADD_PETSPOT_CAND(x, ymin);
+            ADD_PETSPOT_CAND(x, ymax);
+        }
+        for (y = ymin; y < ymax; y++) {
+            ADD_PETSPOT_CAND(xmin, y);
+            ADD_PETSPOT_CAND(xmax, y);
+        }
+#undef ADD_PETSPOT_CAND
+    }
+    if (!ngood)
+        return FALSE;
+    *ccout = good[rn2(ngood)];
+    return TRUE;
+}
+
+/* deterministically strand a tame pet on the current level: teleport it
+   to a spot that is guaranteed to be off any stairway and out of the
+   hero's "near" range, so it cannot follow via stairs and won't be
+   swap-eligible until it wanders back on its own.  Unlike the previous
+   push-it-one-square approach, this never depends on chance placement --
+   if any legal spot exists, the pet ends up somewhere safe immediately. */
+void
+pet_stay_behind(mtmp)
+struct monst *mtmp;
+{
+    coord cc;
+
+    if (safe_petspot(mtmp, &cc))
+        rloc_to(mtmp, cc.x, cc.y);
+    if (canspotmon(mtmp))
+        pline("%s stays behind.", Monnam(mtmp));
+}
+
+/* Offer a choice of which currently-accompanying tame pets (if any) come
+   along.  Two callers:
+   - dodown()/doup() (do.c), called immediately before the actual level
+     change, so the decision and any resulting relocation happen
+     atomically within the same turn -- there's no window for a
+     left-behind pet to wander back onto the stairway before the hero
+     actually leaves;
+   - the "m" + direction bump-into-pet gesture (hack.c), while standing
+     on a stairway, letting the player settle who's coming *before*
+     committing to the actual '<'/'>'.  If pets were already sorted out
+     that way, the later dodown()/doup() call just sees a shorter (or
+     empty) candidate list and is a quick no-op or single-pet check.
+   Pets not chosen are handed to pet_stay_behind(), which guarantees
+   (not just "likely") that they end up off any stairway and out of the
+   hero's "near" range, so keepdogs() will leave them here. */
+void
+offer_leave_pets_behind()
+{
+    struct monst *cands[32];
+    int ncand = 0;
+    struct monst *mtmp;
+    winid win;
+    anything any;
+    menu_item *pick_list = (menu_item *) 0;
+    int i, j, n;
+    char buf[BUFSZ];
+
+    for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
+        if (DEADMONSTER(mtmp) || !mtmp->mtame || mtmp == u.usteed
+            || mtmp->mleashed)
+            continue;
+        if (mtmp->mstrategy & STRAT_WAITFORU)
+            continue;
+        if (!monnear(mtmp, u.ux, u.uy) || !levl_follower(mtmp))
+            continue;
+        if (ncand < SIZE(cands))
+            cands[ncand++] = mtmp;
+    }
+    if (!ncand)
+        return;
+
+    if (ncand == 1) {
+        Sprintf(buf, "Bring %s with you?", y_monnam(cands[0]));
+        if (yn(buf) != 'y')
+            pet_stay_behind(cands[0]);
+        return;
+    }
+
+    /* standard PICK_ANY menu: 'a','b','c'... toggle individual pets,
+       plus the player's configured menu_select_all/menu_deselect_all/
+       menu_invert_all keys ('.','-','@' by default) for the whole
+       group at once -- same accelerators as any other multi-pick
+       menu in the game, rebindable the same way. */
+    win = create_nhwindow(NHW_MENU);
+    start_menu(win);
+    any = zeroany;
+    for (i = 0; i < ncand; i++) {
+        any.a_monst = cands[i];
+        add_menu(win, mon_to_glyph(cands[i], rn2_on_display_rng), &any, 0, 0,
+                 ATR_NONE, y_monnam(cands[i]), MENU_SELECTED);
+    }
+    end_menu(win, "Which pets should follow?");
+    n = select_menu(win, PICK_ANY, &pick_list);
+    destroy_nhwindow(win);
+
+    if (n < 0)
+        return; /* cancelled: default to bringing everyone */
+
+    for (i = 0; i < ncand; i++) {
+        boolean chosen = FALSE;
+
+        for (j = 0; j < n; j++)
+            if (pick_list[j].item.a_monst == cands[i]) {
+                chosen = TRUE;
+                break;
+            }
+        if (!chosen)
+            pet_stay_behind(cands[i]);
+    }
+    if (pick_list)
+        free((genericptr_t) pick_list);
 }
 
 /* called when you move to another level */
