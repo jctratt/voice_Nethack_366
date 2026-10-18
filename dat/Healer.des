@@ -45,18 +45,18 @@ BRANCH:(04,12,04,12),(0,0,0,0)
 # altar for the Temple
 ALTAR:(32,09),neutral,altar
 # Doors
-DOOR:locked,(24,10)
+DOOR:closed,(24,10)
 DOOR:closed,(26,08)
 DOOR:closed,(27,12)
-DOOR:locked,(28,13)
+DOOR:closed,(28,13)
 DOOR:closed,(35,07)
-DOOR:locked,(35,10)
-DOOR:locked,(39,10)
+DOOR:closed,(35,10)
+DOOR:closed,(39,10)
 DOOR:closed,(39,13)
-DOOR:locked,(46,07)
+DOOR:closed,(46,07)
 DOOR:closed,(47,08)
 DOOR:closed,(48,12)
-DOOR:locked,(50,10)
+DOOR:closed,(50,10)
 # Hippocrates
 MONSTER:('@',"Hippocrates"),(37,10)
 # The treasure of Hippocrates
@@ -133,8 +133,8 @@ REGION:(12,03,20,06),lit,"temple"
 # Doors
 DOOR:closed,(09,04)
 DOOR:closed,(09,05)
-DOOR:locked,(11,03)
-DOOR:locked,(11,06)
+DOOR:closed,(11,03)
+DOOR:closed,(11,06)
 # Stairs
 STAIR:(04,04),up
 STAIR:(20,06),down

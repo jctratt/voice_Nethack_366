@@ -76,6 +76,7 @@ static struct trobj Healer[] = {
     { SPE_HEALING, 0, SPBOOK_CLASS, 1, 1 },
     { SPE_EXTRA_HEALING, 0, SPBOOK_CLASS, 1, 1 },
     { SPE_STONE_TO_FLESH, 0, SPBOOK_CLASS, 1, 1 },
+    { SPE_KNOCK, 0, SPBOOK_CLASS, 1, 1 },
     { APPLE, 0, FOOD_CLASS, 5, 0 },
     { 0, 0, 0, 0, 0 }
 };
@@ -95,6 +96,7 @@ static struct trobj Monk[] = {
     { LEATHER_GLOVES, 2, ARMOR_CLASS, 1, UNDEF_BLESS },
     { ROBE, 1, ARMOR_CLASS, 1, UNDEF_BLESS },
     { UNDEF_TYP, UNDEF_SPE, SPBOOK_CLASS, 1, 1 },
+    { SPE_KNOCK, 0, SPBOOK_CLASS, 1, 1 },
     { UNDEF_TYP, UNDEF_SPE, SCROLL_CLASS, 1, UNDEF_BLESS },
     { POT_HEALING, 0, POTION_CLASS, 3, UNDEF_BLESS },
     { FOOD_RATION, 0, FOOD_CLASS, 3, 0 },
@@ -114,6 +116,7 @@ static struct trobj Priest[] = {
     { CLOVE_OF_GARLIC, 0, FOOD_CLASS, 1, 0 },
     { SPRIG_OF_WOLFSBANE, 0, FOOD_CLASS, 1, 0 },
     { UNDEF_TYP, UNDEF_SPE, SPBOOK_CLASS, 2, UNDEF_BLESS },
+    { SPE_KNOCK, 0, SPBOOK_CLASS, 1, 1 },
     { 0, 0, 0, 0, 0 }
 };
 static struct trobj Ranger[] = {
@@ -179,6 +182,7 @@ static struct trobj Wizard[] = {
     { UNDEF_TYP, UNDEF_SPE, SCROLL_CLASS, 3, UNDEF_BLESS },
     { SPE_FORCE_BOLT, 0, SPBOOK_CLASS, 1, 1 },
     { UNDEF_TYP, UNDEF_SPE, SPBOOK_CLASS, 1, UNDEF_BLESS },
+    { SPE_KNOCK, 0, SPBOOK_CLASS, 1, 1 },
     { 0, 0, 0, 0, 0 }
 };
 
@@ -1067,6 +1071,10 @@ register struct trobj *trop;
                    || (otyp == SCR_ENCHANT_WEAPON && Role_if(PM_MONK))
                    /* wizard patch -- they already have one */
                    || (otyp == SPE_FORCE_BOLT && Role_if(PM_WIZARD))
+                   /* knock is now a guaranteed extra for these roles;
+                      don't let the random book slot duplicate it */
+                   || (otyp == SPE_KNOCK
+                       && (Role_if(PM_MONK) || Role_if(PM_WIZARD)))
                    /* powerful spells are either useless to
                       low level players or unbalancing; also
                       spells in restricted skill categories */

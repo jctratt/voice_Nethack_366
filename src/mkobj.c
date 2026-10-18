@@ -919,7 +919,7 @@ boolean artif;
                 break;
             case CHEST:
             case LARGE_BOX:
-                otmp->olocked = !!(rn2(5));
+                otmp->olocked = 0;
                 otmp->otrapped = !(rn2(10));
                 /*FALLTHRU*/
             case ICE_BOX:
