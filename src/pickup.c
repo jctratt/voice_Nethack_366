@@ -856,8 +856,15 @@ boolean calc_costly;
                   && costly_spot(otmp->ox, otmp->oy));
 
     /* first check: reject if an unpaid item in a shop */
-    if (costly && !otmp->no_charge)
-        return FALSE;
+    if (costly && !otmp->no_charge) {
+        /* exception: a lone coin on a shop floor is virtually always
+           the player's own money (e.g. a coin thrown at a suspicious
+           square to check whether it's really a hidden mimic), not
+           real merchandise -- let it be auto-picked back up.  A bigger
+           pile is left alone for a manual look, same as before. */
+        if (!(otmp->oclass == COIN_CLASS && otmp->quan == 1L))
+            return FALSE;
+    }
 
     /* check for pickup_types */
     pickit = (!*otypes || index(otypes, otmp->oclass));
@@ -1310,6 +1317,19 @@ boolean FDECL((*allow), (OBJ_P)); /* allow function */
     return n;
 }
 
+/* count_buc() filter used only to decide whether the "unknown Bless/Curse
+   status" entry should appear in a menu-style category prompt.  Gems,
+   rocks, and coins are excluded from the +X filter once it's actually
+   chosen (see allow_category()), so they shouldn't be able to make that
+   entry appear either -- otherwise picking it could offer nothing. */
+STATIC_OVL boolean
+ckbucx_ignoregems(otmp)
+struct obj *otmp;
+{
+    return (boolean) (otmp->oclass != GEM_CLASS && otmp->oclass != ROCK_CLASS
+                      && otmp->oclass != COIN_CLASS);
+}
+
 /*
  * allow menu-based category (class) selection (for Drop,take off etc.)
  *
@@ -1355,7 +1375,10 @@ int how;               /* type of query */
         do_uncursed = TRUE;
         num_buc_types++;
     }
-    if ((qflags & BUC_UNKNOWN) && count_buc(olist, BUC_UNKNOWN, ofilter)) {
+    if ((qflags & BUC_UNKNOWN)
+        && count_buc(olist, BUC_UNKNOWN,
+                     (!ofilter && flags.drop_ignore_gems)
+                         ? ckbucx_ignoregems : ofilter)) {
         do_buc_unknown = TRUE;
         num_buc_types++;
     }

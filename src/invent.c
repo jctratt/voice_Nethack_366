@@ -2123,6 +2123,20 @@ struct obj *otmp;
     return (otmp->unpaid || (Has_contents(otmp) && count_unpaid(otmp->cobj)));
 }
 
+/* count_buc() filter used only to decide whether the 'X' (unknown
+   bless/curse) letter should appear in the drop-by-type prompt.  Gems,
+   rocks, and coins are excluded from the +X filter once it's actually
+   chosen (see allow_category()/ckvalidcat()), so they shouldn't be able
+   to make 'X' appear in the prompt either -- otherwise picking 'X' could
+   offer nothing to drop even though the prompt implied it would. */
+STATIC_OVL boolean
+ckbucx_dropfilter(otmp)
+struct obj *otmp;
+{
+    return (boolean) (otmp->oclass != GEM_CLASS && otmp->oclass != ROCK_CLASS
+                      && otmp->oclass != COIN_CLASS);
+}
+
 boolean
 wearing_armor()
 {
@@ -2225,7 +2239,10 @@ unsigned *resultflags;
             ilets[iletct++] = 'U';
         if (count_buc(invent, BUC_CURSED, ofilter))
             ilets[iletct++] = 'C';
-        if (count_buc(invent, BUC_UNKNOWN, ofilter))
+        if (count_buc(invent, BUC_UNKNOWN,
+                      (!ofilter && !strcmp(word, "drop")
+                       && flags.drop_ignore_gems)
+                          ? ckbucx_dropfilter : ofilter))
             ilets[iletct++] = 'X';
         ilets[iletct++] = 'a';
     }
