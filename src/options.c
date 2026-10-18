@@ -3611,16 +3611,16 @@ boolean tinitial, tfrom_file;
     }
 
 #ifdef VOICE_ENABLED
-    fullname = "VOICE_EXCEPTION"; /* suppress voice output for pattern */
-    if (match_optname(opts, fullname, 13, TRUE)) {
+    fullname = "VOICE_IGNORE"; /* suppress voice output for pattern */
+    if (match_optname(opts, fullname, 12, TRUE)) {
         if (duplicate)
             complain_about_duplicate(opts, 1);
         if (negated) {
             bad_negation(fullname, FALSE);
             return FALSE;
         } else if ((op = string_for_opt(opts, FALSE)) != empty_optstr) {
-            if (add_voice_exception(op) < 0) {
-                config_error_add("Failed to add VOICE_EXCEPTION '%s'", op);
+            if (add_voice_ignore(op) < 0) {
+                config_error_add("Failed to add VOICE_IGNORE '%s'", op);
                 return FALSE;
             }
         } else {
@@ -8141,39 +8141,39 @@ set_playmode()
 
 #ifdef VOICE_ENABLED
 int
-add_voice_exception(const char *pattern)
+add_voice_ignore(const char *pattern)
 {
-    struct voice_exception *newve =
-        (struct voice_exception *) alloc(sizeof *newve);
+    struct voice_ignore *newve =
+        (struct voice_ignore *) alloc(sizeof *newve);
     newve->pattern = dupstr(pattern);
     newve->flags = 0; // Or set some initial flags if needed
-    newve->next = voicelist;
-    voicelist = newve;
+    newve->next = ignorelist;
+    ignorelist = newve;
     return 0; // Return success or error code
 }
 
 void
-free_voice_exceptions()
+free_voice_ignores()
 {
-    struct voice_exception *ve, *nextve;
-    for (ve = voicelist; ve; ve = nextve) {
+    struct voice_ignore *ve, *nextve;
+    for (ve = ignorelist; ve; ve = nextve) {
         nextve = ve->next;
         free((genericptr_t) ve->pattern);
         free((genericptr_t) ve);
     }
-    voicelist = (struct voice_exception *) 0;
+    ignorelist = (struct voice_ignore *) 0;
 }
 
-struct voice_exception *
-check_voice_exceptions(const char *text)
+struct voice_ignore *
+check_voice_ignores(const char *text)
 {
-    struct voice_exception *ve;
-    for (ve = voicelist; ve; ve = ve->next) {
+    struct voice_ignore *ve;
+    for (ve = ignorelist; ve; ve = ve->next) {
         if (pmatch(ve->pattern, text)) {
             return ve; // Found a match
         }
     }
-    return (struct voice_exception *) 0; // No match found
+    return (struct voice_ignore *) 0; // No match found
 }
 
 /* trim surrounding whitespace, then one matching pair of leading/trailing

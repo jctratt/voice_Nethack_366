@@ -587,9 +587,9 @@ typedef unsigned char uchar;
 #define VOICE_ENABLED
 #endif /* NO_VOICE */
 #ifdef VOICE_ENABLED
-#define MAX_VOICE_EXCEPTIONS 200                           // Adjust as needed; change also in options.c
-extern char voice_exceptions[MAX_VOICE_EXCEPTIONS][BUFSZ]; // New array for VOICE_EXCEPTIONS patterns
-extern int num_voice_exceptions;                           // New counter for VOICE_EXCEPTIONS patterns
+#define MAX_VOICE_IGNORES 200                           // Adjust as needed; change also in options.c
+extern char voice_ignores[MAX_VOICE_IGNORES][BUFSZ]; // New array for VOICE_IGNORES patterns
+extern int num_voice_ignores;                           // New counter for VOICE_IGNORES patterns
 #define MAX_VOICE_FORCES 200                               // New limit for VOICE_FORCE patterns; change also in options.c
 extern char voice_forces[MAX_VOICE_FORCES][BUFSZ];         // New array for VOICE_FORCE patterns
 extern int num_voice_forces;                               // New counter for VOICE_FORCE patterns

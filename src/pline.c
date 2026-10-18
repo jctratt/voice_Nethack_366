@@ -793,11 +793,11 @@ handle_voice_output(const char *message)
         }
 #undef VF_MAX_GROUPS
 
-        // Check VOICE_EXCEPTION patterns (only if no VOICE_FORCE match)
+        // Check VOICE_IGNORE patterns (only if no VOICE_FORCE match)
         // Compile the regex for voice exceptions
         // Loop through all possible voice exceptions
-        struct voice_exception *ve;
-        for (ve = voicelist; ve; ve = ve->next) {
+        struct voice_ignore *ve;
+        for (ve = ignorelist; ve; ve = ve->next) {
             reti = regcomp(&regex, ve->pattern, REG_EXTENDED | REG_NOSUB);
             if (reti) {
                 pline("Could not compile regex");

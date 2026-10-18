@@ -1835,9 +1835,9 @@ E void FDECL(set_option_mod_status, (const char *, int));
 E int FDECL(add_autopickup_exception, (const char *));
 E void NDECL(free_autopickup_exceptions);
 #ifdef VOICE_ENABLED
-E int FDECL(add_voice_exception, (const char *));
-E void NDECL(free_voice_exceptions);
-E struct voice_exception *FDECL(check_voice_exceptions, (const char *));
+E int FDECL(add_voice_ignore, (const char *));
+E void NDECL(free_voice_ignores);
+E struct voice_ignore *FDECL(check_voice_ignores, (const char *));
 #endif /* VOICE_ENABLED */
 E int FDECL(load_symset, (const char *, int));
 E void NDECL(free_symsets);

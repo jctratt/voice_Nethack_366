@@ -2760,8 +2760,8 @@ char *origbuf;
         add_sound_mapping(bufp);
 #endif
 #ifdef VOICE_ENABLED
-    } else if (match_varname(buf, "VOICE_EXCEPTION", 13)) {
-        add_voice_exception(bufp); // New function to add VOICE_EXCEPTION patterns /* defined in options.c */
+    } else if (match_varname(buf, "VOICE_IGNORE", 12)) {
+        add_voice_ignore(bufp); // New function to add VOICE_IGNORE patterns /* defined in options.c */
     } else if (match_varname(buf, "VOICE_FORCE", 11)) {
         if (add_voice_force(bufp) < 0) { /* defined in options.c */
             config_error_add("Could not compile VOICE_FORCE regex: '%s'", bufp);

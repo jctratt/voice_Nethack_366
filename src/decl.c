@@ -360,11 +360,11 @@ NEARDATA struct savefile_info sfrestinfo, sfsaveinfo = {
 struct plinemsg_type *plinemsg_types = (struct plinemsg_type *) 0;
 
 #ifdef VOICE_ENABLED
-NEARDATA char voice_exceptions[MAX_VOICE_EXCEPTIONS][BUFSZ] = { { 0 } };
-NEARDATA int num_voice_exceptions = 0;
+NEARDATA char voice_ignores[MAX_VOICE_IGNORES][BUFSZ] = { { 0 } };
+NEARDATA int num_voice_ignores = 0;
 NEARDATA char voice_forces[MAX_VOICE_FORCES][BUFSZ] = { { 0 } };
 NEARDATA int num_voice_forces = 0;
-NEARDATA struct voice_exception *voicelist = (struct voice_exception *) 0; // New linked list for VOICE_EXCEPTION
+NEARDATA struct voice_ignore *ignorelist = (struct voice_ignore *) 0; // New linked list for VOICE_IGNORE
 NEARDATA struct voice_force *forcelist = (struct voice_force *) 0; // New linked list for VOICE_FORCE
 #endif /* VOICE_ENABLED */
 

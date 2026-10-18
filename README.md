@@ -8,7 +8,7 @@ A modified version of NetHack 3.6.6 with text-to-speech capabilities using espea
 - **Text-to-Speech Integration**: Game messages are spoken aloud using espeak
 - **Customizable Voice Settings**: Configure speech rate, pitch, volume, and language
 - **Smart Filtering**: Regex-based system to control which messages are spoken
-  - `VOICE_EXCEPTION`: Define patterns for messages that should NOT be spoken
+  - `VOICE_IGNORE`: Define patterns for messages that should NOT be spoken
   - `VOICE_FORCE`: Define patterns for messages that should be spoken with custom formatting
 - **Cross-Platform**: Supports Linux (primary), with preparation for Windows and MacOS
 
@@ -79,9 +79,9 @@ OPTIONS=voice_enabled
 OPTIONS=voice_command:-a 15 -v en-us -g 1 -k 10 -s 260 -z
 
 # Example regex patterns to not speak
-VOICE_EXCEPTION=^--More--$
-VOICE_EXCEPTION=^You see here
-VOICE_EXCEPTION=\[ynq\]
+VOICE_IGNORE=^--More--$
+VOICE_IGNORE=^You see here
+VOICE_IGNORE=\[ynq\]
 
 # Special handling for important messages
 VOICE_FORCE=^You feel much better
@@ -105,9 +105,9 @@ Voice-related code is isolated in `#ifdef VOICE_ENABLED` blocks to maintain comp
   #endif /* NO_VOICE */
   
   #ifdef VOICE_ENABLED
-  #define MAX_VOICE_EXCEPTIONS 200                           // Adjust as needed
-  extern char voice_exceptions[MAX_VOICE_EXCEPTIONS][BUFSZ]; // VOICE_EXCEPTIONS patterns
-  extern int num_voice_exceptions;                           // VOICE_EXCEPTIONS counter
+  #define MAX_VOICE_IGNORES 200                           // Adjust as needed
+  extern char voice_ignores[MAX_VOICE_IGNORES][BUFSZ]; // VOICE_IGNORE patterns
+  extern int num_voice_ignores;                           // VOICE_IGNORE counter
   #define MAX_VOICE_FORCES 200                               // VOICE_FORCE patterns
   extern char voice_forces[MAX_VOICE_FORCES][BUFSZ];         // VOICE_FORCE patterns
   extern int num_voice_forces;                               // VOICE_FORCE counter

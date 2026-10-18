@@ -436,20 +436,20 @@ struct plinemsg_type {
 
 
 #ifdef VOICE_ENABLED
-#define MAX_VOICE_EXCEPTIONS 200
+#define MAX_VOICE_IGNORES 200
 #define MAX_VOICE_FORCES 200
-extern char voice_exceptions[MAX_VOICE_EXCEPTIONS][BUFSZ];
-extern int num_voice_exceptions;
+extern char voice_ignores[MAX_VOICE_IGNORES][BUFSZ];
+extern int num_voice_ignores;
 extern char voice_forces[MAX_VOICE_FORCES][BUFSZ];
 extern int num_voice_forces;
 
-/* Structures for VOICE_EXCEPTION and VOICE_FORCE */
-struct voice_exception {
-    struct voice_exception *next;
+/* Structures for VOICE_IGNORE and VOICE_FORCE */
+struct voice_ignore {
+    struct voice_ignore *next;
     char *pattern;
     int flags;
 };
-extern NEARDATA struct voice_exception *voicelist;
+extern NEARDATA struct voice_ignore *ignorelist;
 
 struct voice_force {
     struct voice_force *next;
@@ -459,9 +459,9 @@ struct voice_force {
 };
 extern NEARDATA struct voice_force *forcelist;
 /* Function prototypes */
-int add_voice_exception(const char *pattern);
-void free_voice_exceptions(void);
-struct voice_exception *check_voice_exceptions(const char *text);
+int add_voice_ignore(const char *pattern);
+void free_voice_ignores(void);
+struct voice_ignore *check_voice_ignores(const char *text);
 int add_voice_force(const char *pattern);
 void free_voice_forces(void);
 struct voice_force *check_voice_forces(const char *text);
